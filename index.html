@@ -6,6 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#059669" />
     <meta name="description" content="سامانه جامع اتوماسیون اداری گروه صنعتی GOLDEN GROUP — نامه‌ها، کارتابل، اسناد، قراردادها و گردش کار" />
+    <script>
+      /* تم ذخیره‌شده پیش از نخستین رنگ‌آمیزی اعمال می‌شود تا صفحه با تم اشتباه دیده نشود */
+      (function () {
+        try {
+          var root = document.documentElement;
+          var vars = JSON.parse(localStorage.getItem('gg_theme_vars') || 'null');
+          var mode = localStorage.getItem('gg_theme_mode');
+          if (!mode) mode = localStorage.getItem('gg_dark_mode') === '1' ? 'dark' : 'light';
+          if (vars) for (var key in vars) root.style.setProperty(key, vars[key]);
+          if (mode === 'dark') root.classList.add('dark');
+          root.style.colorScheme = mode;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && vars && vars['--gg-sidebar']) meta.setAttribute('content', vars['--gg-sidebar']);
+        } catch (error) { /* حافظه در دسترس نیست */ }
+      })();
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

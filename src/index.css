@@ -1,28 +1,140 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Vazirmatn", "IRANSans", "Tahoma", system-ui, sans-serif;
+/* حالت تاریک با کلاس .dark روی <html> کنترل می‌شود (حالت خودکار هم همین کلاس را ست می‌کند) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+  همه رنگ‌های رابط کاربری از توکن‌های CSS سرچشمه می‌گیرند؛
+  ThemeProvider این متغیرها را روی <html> می‌نویسد و هیچ کامپوننتی رنگ ثابت ندارد.
+*/
+@theme inline {
+  --font-sans: var(--gg-font);
+
+  /* مقیاس رنگ اصلی (از تم فعال) */
+  --color-brand-950: var(--gg-primary-950);
+  --color-brand-900: var(--gg-primary-900);
+  --color-brand-800: var(--gg-primary-800);
+  --color-brand-700: var(--gg-primary-700);
+  --color-brand-600: var(--gg-primary-600);
+  --color-brand-500: var(--gg-primary-500);
+  --color-brand-300: var(--gg-primary-300);
+
+  /* مقیاس رنگ تأکیدی */
+  --color-gold-700: var(--gg-accent-700);
+  --color-gold-600: var(--gg-accent-600);
+  --color-gold-500: var(--gg-accent-500);
+  --color-gold-400: var(--gg-accent-400);
+  --color-gold-300: var(--gg-accent-300);
+
+  /* مقیاس کاغذ/متن */
+  --color-cream-50: var(--gg-cream-50);
+  --color-cream-100: var(--gg-cream-100);
+  --color-cream-200: var(--gg-cream-200);
+
+  /* رنگ وضعیت‌ها مستقل از تم است تا معنای آن‌ها تغییر نکند */
   --color-emerald-500: #10b981;
   --color-emerald-600: #059669;
   --color-emerald-700: #047857;
-  --color-gold-400: #fbbf24;
-  --color-gold-500: #f59e0b;
-  --color-gold-600: #d97706;
-  --color-navy-900: #0f172a;
-  --color-navy-800: #1e293b;
-  --color-navy-700: #334155;
+
+  /* گردی گوشه‌ها و شدت سایه از پنل ظاهر تنظیم می‌شوند */
+  --radius-sm: var(--gg-radius-sm);
+  --radius-md: var(--gg-radius-sm);
+  --radius-lg: var(--gg-radius-lg);
+  --radius-xl: var(--gg-radius-xl);
+  --radius-2xl: var(--gg-radius-2xl);
+  --radius-3xl: var(--gg-radius-2xl);
+  --shadow-md: var(--gg-shadow-card);
+  --shadow-lg: var(--gg-shadow-card);
+  --shadow-xl: var(--gg-shadow-hover);
+  --shadow-2xl: var(--gg-shadow-hover);
+}
+
+/* مقادیر پیش‌فرض پیش از اجرای ThemeProvider (جلوگیری از چشمک زدن) */
+:root {
+  --gg-primary-950: #172619;
+  --gg-primary-900: #233727;
+  --gg-primary-800: #2b4430;
+  --gg-primary-700: #355840;
+  --gg-primary-600: #436b4f;
+  --gg-primary-500: #5b8567;
+  --gg-primary-300: #a9c2ae;
+  --gg-accent-700: #a3722a;
+  --gg-accent-600: #b8822f;
+  --gg-accent-500: #d49b41;
+  --gg-accent-400: #e3b463;
+  --gg-accent-300: #ffd599;
+  --gg-cream-50: #f4f6f2;
+  --gg-cream-100: #eaeee6;
+  --gg-cream-200: #dde4d8;
+  --gg-bg: #f4f6f2;
+  --gg-card: #ffffff;
+  --gg-card-border: #e3e8e0;
+  --gg-text: #223026;
+  --gg-text-muted: #6b7a6d;
+  --gg-border: #dfe5db;
+  --gg-primary: #233727;
+  --gg-button: #355840;
+  --gg-button-text: #ffffff;
+  --gg-accent: #d49b41;
+  --gg-sidebar: #233727;
+  --gg-sidebar-2: #172619;
+  --gg-sidebar-text: #f7faf7;
+  --gg-sidebar-muted: #a9c2ae;
+  --gg-sidebar-active: #ffd599;
+  --gg-sidebar-active-bg: rgba(212, 155, 65, 0.16);
+  --gg-sidebar-hover: rgba(255, 255, 255, 0.07);
+  --gg-sidebar-border: rgba(255, 213, 153, 0.16);
+  --gg-radius: 16px;
+  --gg-radius-sm: 8px;
+  --gg-radius-lg: 12px;
+  --gg-radius-xl: 14px;
+  --gg-radius-2xl: 18px;
+  --gg-shadow-card: 0 1px 2px rgba(23, 38, 25, 0.05), 0 14px 34px -24px rgba(0, 0, 0, 0.3);
+  --gg-shadow-hover: 0 18px 46px -22px rgba(0, 0, 0, 0.35);
+  --gg-font: "Vazirmatn", "IRANSans", "Tahoma", system-ui, sans-serif;
+  --gg-font-scale: 1;
+  --gg-chart-1: #355840;
+  --gg-chart-2: #d49b41;
+  --gg-chart-3: #5b8567;
+  --gg-chart-4: #e3b463;
+  --gg-chart-5: #a9c2ae;
+  --gg-chart-6: #7b8b7d;
+  --gg-success: #16a34a;
+  --gg-warning: #d97706;
+  --gg-danger: #dc2626;
+  --gg-info: #0284c7;
 }
 
 /* RTL base */
 html {
   direction: rtl;
-  font-family: "Vazirmatn", "IRANSans", "Tahoma", system-ui, sans-serif;
+  font-family: var(--gg-font);
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  background-color: var(--gg-bg);
+  color: var(--gg-text);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.dark body {
+  color-scheme: dark;
+}
+
+/* متن راهنما (placeholder) همیشه با کنتراست کافی نسبت به تم */
+input::placeholder,
+textarea::placeholder {
+  color: color-mix(in srgb, var(--gg-text) 46%, var(--gg-card));
+  opacity: 1;
+}
+
+/* اعداد فارسی هم‌تراز */
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Custom scrollbar */
@@ -34,53 +146,134 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--gg-primary-500) 35%, transparent);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.6);
+  background: color-mix(in srgb, var(--gg-primary-500) 55%, transparent);
 }
 
-/* Glassmorphism */
+/* شیشه‌مات کنترل‌شده */
 .glass {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--gg-sidebar) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid color-mix(in srgb, var(--gg-accent-500) 22%, transparent);
 }
 
 .glass-light {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--gg-card) 84%, transparent);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  border: 1px solid color-mix(in srgb, var(--gg-text) 8%, transparent);
+}
+
+/* کارت پایه سامانه */
+.gg-card {
+  border-radius: var(--gg-radius);
+  border: 1px solid var(--gg-card-border);
+  background: var(--gg-card);
+  box-shadow: var(--gg-shadow-card);
+}
+
+.gg-card-hover {
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+.gg-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--gg-accent-500) 55%, transparent);
+  box-shadow: var(--gg-shadow-hover);
+}
+
+/* زمینه سامانه با هاله‌ای از رنگ تم */
+.gg-app-bg {
+  background:
+    radial-gradient(1100px 520px at 100% -8%, color-mix(in srgb, var(--gg-accent-500) 14%, transparent), transparent 60%),
+    radial-gradient(900px 480px at 0% 0%, color-mix(in srgb, var(--gg-primary-600) 12%, transparent), transparent 55%),
+    var(--gg-bg);
+}
+
+/* نوار کناری: رنگ مستقل از تم اصلی */
+.gg-sidebar {
+  background: linear-gradient(180deg, var(--gg-sidebar), var(--gg-sidebar-2));
+  color: var(--gg-sidebar-text);
+  border-color: var(--gg-sidebar-border);
+  box-shadow: var(--gg-shadow-hover);
+}
+
+.gg-sidebar-link {
+  color: var(--gg-sidebar-muted);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.gg-sidebar-link:hover {
+  background: var(--gg-sidebar-hover);
+  color: var(--gg-sidebar-text);
+}
+.gg-sidebar-link-active {
+  background: linear-gradient(90deg, var(--gg-sidebar-active-bg), transparent);
+  color: var(--gg-sidebar-active);
+}
+
+/* نشان هلدینگ: هویت مرکزی همیشه ثابت می‌ماند و تابع تم شرکت‌ها نیست */
+.gg-logo {
+  background: linear-gradient(135deg, #d49b41, #b8822f);
+  color: #233727;
+}
+
+/* نمودارها همیشه از رنگ متن/کارت تم فعلی استفاده می‌کنند */
+.recharts-default-tooltip {
+  background: var(--gg-card) !important;
+  border: 1px solid var(--gg-card-border) !important;
+  color: var(--gg-text) !important;
+  border-radius: var(--gg-radius-sm) !important;
+  box-shadow: var(--gg-shadow-card) !important;
+}
+.recharts-tooltip-label,
+.recharts-tooltip-item {
+  color: var(--gg-text) !important;
+}
+.recharts-legend-item-text {
+  color: inherit;
 }
 
 /* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .animate-fadeIn {
-  animation: fadeIn 0.3s ease-out;
+  animation: fadeIn 0.28s ease-out;
 }
 
 @keyframes pulse-soft {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
+  50% { opacity: 0.55; }
 }
 .animate-pulse-soft {
   animation: pulse-soft 2s ease-in-out infinite;
 }
 
-/* Dark mode variables */
-.dark {
-  color-scheme: dark;
+@keyframes shimmer {
+  100% { transform: translateX(-100%); }
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--gg-text) 8%, transparent);
+  border-radius: var(--gg-radius-sm);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gg-card) 70%, transparent), transparent);
+  animation: shimmer 1.6s infinite;
 }
 
 /* دسترس‌پذیری: نمایش واضح تمرکز صفحه‌کلید و احترام به کاهش حرکت */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid #059669;
+  outline: 2px solid var(--gg-accent-500);
   outline-offset: 2px;
 }
 
@@ -91,10 +284,6 @@ body {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-html {
-  scroll-behavior: smooth;
 }
 
 @media (prefers-contrast: more) {

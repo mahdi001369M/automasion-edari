@@ -114,40 +114,7 @@ export const missionRequests: MissionRequest[] = [
   { id: 'ms2', employee: 'زهرا کاظمی', destination: 'مشهد - نمایشگاه صنایع غذایی', purpose: 'بازدید از نمایشگاه', startDate: '1403/09/10', endDate: '1403/09/12', estimatedCost: 8000000, status: 'pending', factoryId: 'dairy' },
 ];
 
-// Chart data
-export const monthlyLettersData = [
-  { month: 'فروردین', incoming: 120, outgoing: 95, internal: 60 },
-  { month: 'اردیبهشت', incoming: 135, outgoing: 110, internal: 70 },
-  { month: 'خرداد', incoming: 150, outgoing: 125, internal: 80 },
-  { month: 'تیر', incoming: 140, outgoing: 115, internal: 75 },
-  { month: 'مرداد', incoming: 165, outgoing: 130, internal: 90 },
-  { month: 'شهریور', incoming: 180, outgoing: 145, internal: 95 },
-  { month: 'مهر', incoming: 170, outgoing: 135, internal: 85 },
-  { month: 'آبان', incoming: 195, outgoing: 160, internal: 100 },
-];
-
-export const factoryComparisonData = [
-  { name: 'طلایی', letters: 450, tasks: 85, meetings: 24, contracts: 18 },
-  { name: 'بامزه', letters: 320, tasks: 62, meetings: 18, contracts: 12 },
-  { name: 'لبنیات', letters: 510, tasks: 98, meetings: 30, contracts: 22 },
-];
-
-export const taskStatusData = [
-  { name: 'انجام‌نشده', value: 12, color: '#ef4444' },
-  { name: 'در حال انجام', value: 28, color: '#f59e0b' },
-  { name: 'در بررسی', value: 8, color: '#3b82f6' },
-  { name: 'انجام‌شده', value: 45, color: '#10b981' },
-];
-
-export const systemHealth = {
-  cpu: 34,
-  ram: 62,
-  disk: 48,
-  dbConnections: 24,
-  apiResponseTime: 120,
-  uptime: '99.97%',
-  lastBackup: '1403/08/15 - 02:00',
-  backupSize: '4.2 GB',
-  activeUsers: 47,
-  totalRequests: 1248,
-};
+// داده‌های نمودار داشبورد از API خوانده می‌شود (worker: /api/kpis).
+// هیچ آمار ساختگی برای داشبورد در سمت کاربر تعریف نمی‌شود؛ در نبود داده، صفر یا «نبود اطلاعات» نمایش می‌یابد.
+// داده‌های این فایل صرفاً برای مقدار اولیه (seed) جدول‌های ماژول‌ها هستند
+// و در رابط کاربری با برچسب «داده آزمایشی» مشخص می‌شوند تا با داده واقعی اشتباه نشوند.

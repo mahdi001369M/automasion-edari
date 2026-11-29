@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { Loader2, KeyRound } from 'lucide-react';
 import { Field, inputClass } from './ui/Modal';
 
+const PASSWORD_MIN = 10;
+
 export function ProtectedRoute() {
   const { isAuthenticated, loading, mustChangePassword, changePassword, logout } = useAuth();
   const location = useLocation();
@@ -18,16 +20,26 @@ export function ProtectedRoute() {
       </div>
     );
   }
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
-  }
 
+  // mustChangePassword باید قبل از isAuthenticated بررسی شود؛
+  // چون isAuthenticated خودش شامل !mustChangePassword است و در غیر این صورت
+  // کاربر به /login بازگردانده می‌شود (حلقه رفرش).
   if (mustChangePassword) {
     const submit = async (e: React.FormEvent) => {
       e.preventDefault();
       setError('');
-      if (passwords.next.length < 8) { setError('رمز جدید باید حداقل ۸ کاراکتر باشد.'); return; }
-      if (passwords.next !== passwords.repeat) { setError('تکرار رمز جدید مطابقت ندارد.'); return; }
+      if (passwords.next.length < PASSWORD_MIN) {
+        setError(`رمز جدید باید حداقل ${PASSWORD_MIN} کاراکتر باشد.`);
+        return;
+      }
+      if (passwords.next === passwords.current) {
+        setError('رمز جدید نباید با رمز فعلی یکسان باشد.');
+        return;
+      }
+      if (passwords.next !== passwords.repeat) {
+        setError('تکرار رمز جدید مطابقت ندارد.');
+        return;
+      }
       setSaving(true);
       const result = await changePassword(passwords.current, passwords.next);
       setSaving(false);
@@ -39,7 +51,7 @@ export function ProtectedRoute() {
     };
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white/10 backdrop-blur-xl rounded-3xl p-8 border border-white/20 shadow-2xl">
+        <div className="w-full max-w-md bg-[color:var(--gg-card)]/10 backdrop-blur-xl rounded-3xl p-8 border border-white/20 shadow-2xl">
           <div className="text-center mb-6">
             <KeyRound className="mx-auto mb-3 text-amber-400" size={32} />
             <h2 className="text-xl font-bold text-white">تغییر رمز اولیه</h2>
@@ -49,12 +61,12 @@ export function ProtectedRoute() {
             <Field label="رمز فعلی">
               <input type="password" dir="ltr" autoComplete="current-password" value={passwords.current} onChange={(e) => setPasswords({ ...passwords, current: e.target.value })} className={inputClass} required />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="رمز جدید">
-                <input type="password" dir="ltr" autoComplete="new-password" value={passwords.next} onChange={(e) => setPasswords({ ...passwords, next: e.target.value })} className={inputClass} minLength={8} required />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="رمز جدید" hint={`حداقل ${PASSWORD_MIN} کاراکتر`}>
+                <input type="password" dir="ltr" autoComplete="new-password" value={passwords.next} onChange={(e) => setPasswords({ ...passwords, next: e.target.value })} className={inputClass} minLength={PASSWORD_MIN} required />
               </Field>
               <Field label="تکرار رمز جدید">
-                <input type="password" dir="ltr" autoComplete="new-password" value={passwords.repeat} onChange={(e) => setPasswords({ ...passwords, repeat: e.target.value })} className={inputClass} minLength={8} required />
+                <input type="password" dir="ltr" autoComplete="new-password" value={passwords.repeat} onChange={(e) => setPasswords({ ...passwords, repeat: e.target.value })} className={inputClass} minLength={PASSWORD_MIN} required />
               </Field>
             </div>
             {error && <p role="alert" className="text-sm text-red-400 text-center">{error}</p>}
@@ -66,6 +78,10 @@ export function ProtectedRoute() {
         </div>
       </div>
     );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   return <Outlet />;

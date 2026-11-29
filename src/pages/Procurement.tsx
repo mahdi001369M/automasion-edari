@@ -100,8 +100,8 @@ export function Procurement() {
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">مدیریت درخواست‌های خرید، کالا و خدمات</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={exportList} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300"><Download size={16} /> CSV</button>
-          <button onClick={printList} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300"><Printer size={16} /> چاپ</button>
+          <button onClick={exportList} className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300"><Download size={16} /> CSV</button>
+          <button onClick={printList} className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300"><Printer size={16} /> چاپ</button>
           <button onClick={() => setOpen(true)} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl shadow-lg text-sm font-medium">
             <Plus size={18} /> درخواست جدید
           </button>
@@ -120,10 +120,10 @@ export function Procurement() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-48 max-w-md">
           <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی شماره، درخواست‌کننده یا شرح..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی شماره، درخواست‌کننده یا شرح..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
         {['all', 'pending', 'approved', 'in-progress', 'completed', 'rejected'].map((s) => (
-          <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-2 rounded-lg text-sm ${statusFilter === s ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+          <button key={s} onClick={() => setStatusFilter(s)} className={`px-3 py-2 rounded-lg text-sm ${statusFilter === s ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-[color:var(--gg-card)] dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
             {s === 'all' ? 'همه' : statusLabels[s]}
           </button>
         ))}

@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './context/AppContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/layout/Layout';
@@ -31,10 +32,12 @@ import { AuditLog } from './pages/AuditLog';
 import { Analytics } from './pages/Analytics';
 import { Integrations } from './pages/Integrations';
 import { Verify } from './pages/Verify';
+import { Appearance } from './pages/Appearance';
 
 export default function App() {
   return (
     <AuthProvider>
+      <ThemeProvider>
       <AppProvider>
         <BrowserRouter>
           <Routes>
@@ -65,6 +68,7 @@ export default function App() {
                 <Route path="/system" element={<SystemControl />} />
                 <Route path="/users" element={<Users />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/appearance" element={<Appearance />} />
                 <Route path="/cartable" element={<Cartable />} />
                 <Route path="/audit" element={<AuditLog />} />
                 <Route path="/analytics" element={<Analytics />} />
@@ -75,6 +79,7 @@ export default function App() {
           </Routes>
         </BrowserRouter>
       </AppProvider>
+      </ThemeProvider>
     </AuthProvider>
   );
 }

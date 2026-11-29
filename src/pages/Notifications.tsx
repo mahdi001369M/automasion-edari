@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
 import { Modal, Field, inputClass, primaryButtonClass, secondaryButtonClass } from '../components/ui/Modal';
 import { faNum } from '../lib/ui';
 import { api, type ServerNotification } from '../lib/api';
 import { useApp } from '../context/AppContext';
-import { Bell, Check, Plus, Trash2, RefreshCw, Mail, MessageSquare } from 'lucide-react';
+import { Bell, Check, Plus, Trash2, RefreshCw, Mail, MessageSquare, Search } from 'lucide-react';
+import { EmptyState } from '../components/ui/Card';
 
 const typeStyles: Record<string, string> = {
   success: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30',
@@ -17,6 +19,8 @@ export function Notifications() {
   const { refreshNotifications } = useApp();
   const [list, setList] = useState<ServerNotification[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'info' | 'success' | 'warning' | 'error'>('all');
+  const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', message: '', type: 'info' });
   const [toast, setToast] = useState('');
@@ -44,7 +48,14 @@ export function Notifications() {
   useEffect(() => { void load(); }, [load]);
 
   const unread = list.filter((n) => !n.read).length;
-  const visible = filter === 'unread' ? list.filter((n) => !n.read) : list;
+  const visible = list
+    .filter((n) => (filter === 'unread' ? !n.read : true))
+    .filter((n) => (typeFilter === 'all' ? true : n.type === typeFilter))
+    .filter((n) => {
+      const term = query.trim();
+      if (!term) return true;
+      return `${n.title} ${n.message}`.includes(term);
+    });
 
   const markAll = async () => {
     try {
@@ -99,13 +110,13 @@ export function Notifications() {
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">اعلان هر کاربر روی حساب خودش ثبت می‌شود</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => void load()} className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300" title="به‌روزرسانی">
+          <button onClick={() => void load()} className="p-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300" title="به‌روزرسانی">
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
-          <button onClick={() => setFilter(filter === 'all' ? 'unread' : 'all')} className={`px-4 py-2.5 rounded-xl text-sm font-medium border ${filter === 'unread' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-800 dark:text-emerald-300' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>
+          <button onClick={() => setFilter(filter === 'all' ? 'unread' : 'all')} className={`px-4 py-2.5 rounded-xl text-sm font-medium border ${filter === 'unread' ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-900/20 dark:border-emerald-800 dark:text-emerald-300' : 'bg-[color:var(--gg-card)] dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}>
             {filter === 'unread' ? `فقط خوانده‌نشده‌ها (${faNum(unread)})` : `همه اعلان‌ها (${faNum(list.length)})`}
           </button>
-          <button onClick={() => void markAll()} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300">
+          <button onClick={() => void markAll()} className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300">
             <Check size={16} /> همه را خوانده‌شده کن
           </button>
           <button onClick={() => setOpen(true)} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl shadow-lg text-sm font-medium">
@@ -117,8 +128,34 @@ export function Notifications() {
       {toast && <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">{toast}</div>}
       {error && <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>}
 
-      <Card title="اعلان‌ها" subtitle={`${faNum(unread)} اعلان خوانده‌نشده`}>
-        <div className="space-y-3 -mx-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-52 flex-1">
+          <Search size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-brand-900/35" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="جست‌وجو در عنوان و متن اعلان‌ها..." aria-label="جست‌وجوی اعلان‌ها" className={`${inputClass} pr-9`} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([
+            ['all', 'همه دسته‌ها'],
+            ['info', 'اطلاعیه'],
+            ['success', 'موفقیت'],
+            ['warning', 'هشدار'],
+            ['error', 'خطا'],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              onClick={() => setTypeFilter(value)}
+              aria-pressed={typeFilter === value}
+              className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${typeFilter === value ? 'border-brand-700 bg-brand-700 text-cream-50' : 'border-brand-900/12 text-brand-900/65 hover:border-gold-500/50 dark:border-brand-300/15 dark:text-brand-300'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <Card title="اعلان‌ها" subtitle={`${faNum(unread)} اعلان خوانده‌نشده از ${faNum(list.length)} مورد`}>
+        <div className="-mx-2 space-y-3">
+          {loading && <div className="space-y-2 px-2">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="skeleton h-16 w-full" />)}</div>}
           {visible.map((item) => (
             <div key={item.id} className={`flex items-start gap-4 p-4 rounded-xl transition-colors ${item.read ? 'bg-transparent' : 'bg-emerald-50/50 dark:bg-emerald-900/10'} hover:bg-slate-50 dark:hover:bg-slate-700/30`}>
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${typeStyles[item.type] ?? typeStyles.info}`}>
@@ -131,7 +168,7 @@ export function Notifications() {
                 </div>
                 <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{item.message}</p>
                 {item.link && (
-                  <a href={item.link} className="text-xs text-emerald-600 hover:text-emerald-700 mt-1 inline-block">مشاهده در سامانه ←</a>
+                  <Link to={item.link} onClick={() => { if (!item.read) void markOne(item); }} className="mt-1 inline-block text-xs font-semibold text-gold-700 hover:underline dark:text-gold-300">مشاهده رکورد مرتبط ←</Link>
                 )}
               </div>
               <div className="flex items-center gap-1">
@@ -142,7 +179,9 @@ export function Notifications() {
               </div>
             </div>
           ))}
-          {visible.length === 0 && <p className="py-8 text-center text-sm text-slate-500">اعلانی وجود ندارد.</p>}
+          {!loading && visible.length === 0 && (
+            <EmptyState icon={<Bell size={22} />} title="اعلانی مطابق فیلتر نیست" description="فیلتر دسته یا وضعیت خوانده‌شدن را تغییر دهید." />
+          )}
         </div>
       </Card>
 

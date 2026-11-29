@@ -1,73 +1,149 @@
-import { factories } from '../data/mockData';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Building2, Calendar, CheckSquare, FileSignature, Mail, Package, RefreshCw, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { StatCard } from '../components/ui/Card';
-import { StatusBadge } from '../components/ui/Badge';
-import { Building2, Users, Mail, CheckSquare, Calendar, FileSignature } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Card, EmptyState, StatCard } from '../components/ui/Card';
+import { Badge, StatusBadge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { api, type Kpis } from '../lib/api';
+import { faNum } from '../lib/ui';
 
 export function FactoryDashboard() {
-  const { selectedFactory, setSelectedFactory } = useApp();
-  const activeFactory = factories.find(f => f.id === selectedFactory) ?? factories[0];
+  const { selectedFactory, setSelectedFactory, factories } = useApp();
+  const factoryId = selectedFactory === 'all' ? factories[0]?.id ?? 'golden' : selectedFactory;
+  const activeFactory = factories.find((factory) => factory.id === factoryId) ?? factories[0];
 
-  const data = [
-    { name: 'نامه‌ها', value: 450 },
-    { name: 'وظایف', value: 85 },
-    { name: 'جلسات', value: 24 },
-    { name: 'قراردادها', value: 18 },
+  const [kpis, setKpis] = useState<Kpis | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setKpis(await api.kpis({ company: factoryId }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'دریافت اطلاعات کارخانه ناموفق بود');
+    } finally {
+      setLoading(false);
+    }
+  }, [factoryId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const company = kpis?.byCompany.find((row) => row.company === factoryId);
+  const chartData = [
+    { name: 'نامه‌ها', value: company?.letters ?? 0 },
+    { name: 'کارکنان', value: company?.employees ?? 0 },
+    { name: 'قراردادها', value: company?.contracts ?? 0 },
+    { name: 'دارایی‌ها', value: company?.assets ?? 0 },
   ];
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      <div className="flex items-center justify-between">
+    <div className="animate-fadeIn space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">داشبورد کارخانه</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">نمای اختصاصی وضعیت کارخانه انتخاب‌شده</p>
+          <h1 className="text-xl font-extrabold text-brand-900 sm:text-2xl dark:text-cream-50">داشبورد کارخانه</h1>
+          <p className="mt-1 text-xs text-brand-900/55 sm:text-sm dark:text-brand-300">
+            نمای اختصاصی {activeFactory?.name ?? '—'} — فقط داده‌های همین مجموعه
+          </p>
         </div>
-        <select
-          value={activeFactory.id}
-          onChange={(e) => setSelectedFactory(e.target.value as typeof activeFactory.id)}
-          className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-        >
-          {factories.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={factoryId}
+            onChange={(event) => setSelectedFactory(event.target.value as typeof selectedFactory)}
+            aria-label="انتخاب کارخانه"
+            className="h-10 cursor-pointer rounded-xl border border-brand-900/12 bg-[color:var(--gg-card)] px-3 text-sm text-brand-900 dark:border-brand-300/15 dark:bg-brand-900 dark:text-cream-50"
+          >
+            {factories.map((factory) => <option key={factory.id} value={factory.id}>{factory.name}</option>)}
+          </select>
+          <Button variant="gold" icon={<RefreshCw size={15} className={loading ? 'animate-spin' : ''} />} onClick={() => void load()} loading={loading}>به‌روزرسانی</Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard title="کارکنان" value={String(activeFactory.employees)} icon={<Users size={22} />} color="emerald" />
-        <StatCard title="نامه‌های امروز" value="12" icon={<Mail size={22} />} color="blue" />
-        <StatCard title="وظایف فعال" value="28" icon={<CheckSquare size={22} />} color="gold" />
-        <StatCard title="جلسات هفته" value="5" icon={<Calendar size={22} />} color="purple" />
-        <StatCard title="قراردادهای فعال" value="18" icon={<FileSignature size={22} />} color="orange" />
-        <StatCard title="درخواست‌های باز" value="7" icon={<Building2 size={22} />} color="red" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-200/60 dark:border-slate-700/60 bg-white dark:bg-slate-800/80 p-6 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-4">عملکرد ماهانه</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#94a3b8' }} />
-              <YAxis tick={{ fontSize: 12, fill: '#94a3b8' }} />
-              <Tooltip contentStyle={{ borderRadius: '12px', border: 'none' }} />
-              <Bar dataKey="value" fill="#10b981" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/60 dark:border-slate-700/60 bg-white dark:bg-slate-800/80 p-6 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-4">وضعیت واحدها</h3>
-          <div className="space-y-3">
-            {['تولید', 'مالی', 'اداری', 'منابع انسانی', 'کنترل کیفیت', 'بازرگانی'].map((dept, i) => (
-              <div key={i} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-700/30">
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{dept}</span>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-500">{25 + i * 7} کارمند</span>
-                  <StatusBadge status="active" />
-                </div>
-              </div>
-            ))}
+      <div className="gg-card flex flex-wrap items-center justify-between gap-4 bg-gradient-to-l from-brand-900 to-brand-700 p-5 text-cream-50">
+        <div className="flex items-center gap-3">
+          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gold-500/20 text-gold-300"><Building2 size={24} /></div>
+          <div>
+            <p className="text-base font-extrabold">{activeFactory?.name}</p>
+            <p className="text-[11px] text-brand-300" dir="ltr">{activeFactory?.nameEn}</p>
           </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="gold">{faNum(company?.letters ?? 0)} نامه</Badge>
+          <Badge variant="brand">{faNum(company?.employees ?? 0)} کارمند</Badge>
+          <Badge variant="slate">{faNum(company?.contracts ?? 0)} قرارداد</Badge>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="rounded-xl border border-red-500/25 bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard title="نامه‌های کارخانه" value={faNum(company?.letters ?? 0)} icon={<Mail size={20} />} color="brand" to="/letters" loading={loading} />
+        <StatCard title="کارکنان" value={faNum(company?.employees ?? 0)} icon={<Users size={20} />} color="emerald" to="/hr" loading={loading} />
+        <StatCard title="قراردادها" value={faNum(company?.contracts ?? 0)} icon={<FileSignature size={20} />} color="gold" to="/contracts" loading={loading} />
+        <StatCard title="اموال و تجهیزات" value={faNum(company?.assets ?? 0)} icon={<Package size={20} />} color="orange" to="/assets" loading={loading} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="ترکیب داده‌های کارخانه" subtitle="تعداد رکوردهای ثبت‌شده در هر بخش">
+          {loading ? (
+            <div className="skeleton h-64 w-full" />
+          ) : chartData.every((row) => row.value === 0) ? (
+            <EmptyState icon={<Building2 size={22} />} title="نبود اطلاعات" description="برای این کارخانه هنوز رکوردی ثبت نشده است." />
+          ) : (
+            <div className="h-64 w-full" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--gg-border)" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--gg-chart-1)' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--gg-chart-1)' }} axisLine={false} tickLine={false} width={28} />
+                  <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12, textAlign: 'right' }} />
+                  <Bar dataKey="value" name="تعداد" fill="var(--gg-chart-1)" radius={[8, 8, 0, 0]} maxBarSize={46} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
+
+        <div className="space-y-4">
+          <Card title="وظایف در انتظار" subtitle="کارهای جاری گردش کار (کل گروه)" action={<Badge variant={kpis?.total.overdueTasks ? 'red' : 'emerald'}>{faNum(kpis?.overdueList.length ?? 0)} تأخیردار</Badge>}>
+            {(kpis?.overdueList ?? []).length === 0 ? (
+              <EmptyState icon={<CheckSquare size={22} />} title="کار عقب‌افتاده‌ای نیست" />
+            ) : (
+              <ul className="space-y-2">
+                {(kpis?.overdueList ?? []).slice(0, 5).map((task) => (
+                  <li key={task.id} className="rounded-xl border border-brand-900/8 px-3 py-2 text-xs dark:border-brand-300/10">
+                    <p className="font-semibold text-brand-900 dark:text-cream-50">{task.subject}</p>
+                    <p className="mt-0.5 text-[11px] text-brand-900/50 dark:text-brand-300">مرحله {task.step} · سطح {faNum(task.level)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card title="قراردادهای نزدیک پایان" action={<Link to="/contracts" className="text-[11px] font-semibold text-brand-700 hover:underline dark:text-gold-300">همه</Link>}>
+            {(kpis?.contractsExpiring ?? []).length === 0 ? (
+              <EmptyState icon={<Calendar size={22} />} title="نبود اطلاعات" />
+            ) : (
+              <ul className="divide-y divide-brand-900/8 dark:divide-brand-300/10">
+                {(kpis?.contractsExpiring ?? []).slice(0, 4).map((contract) => (
+                  <li key={contract.id} className="flex items-center justify-between gap-2 py-2 text-xs">
+                    <span className="truncate font-semibold text-brand-900 dark:text-cream-50">{contract.counterparty || contract.number}</span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="tabular text-[11px] text-brand-900/50 dark:text-brand-300">{contract.endDate}</span>
+                      <StatusBadge status={contract.status} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
       </div>
     </div>

@@ -59,7 +59,7 @@ export function AuditLog() {
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">ثبت تغییرناپذیر هر ایجاد، ویرایش، حذف، تأیید و ورود</p>
         </div>
         <div className="flex items-center gap-2">
-          <a href="/api/audit.csv" className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300">
+          <a href="/api/audit.csv" className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300">
             <Download size={16} /> خروجی CSV
           </a>
           <button onClick={() => void load()} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl shadow-lg text-sm font-medium">
@@ -77,14 +77,14 @@ export function AuditLog() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="جستجو در خلاصه یا نام کاربر..."
-            className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
           />
         </div>
-        <select value={collection} onChange={(e) => setCollection(e.target.value)} className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
+        <select value={collection} onChange={(e) => setCollection(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
           <option value="all">همه بخش‌ها</option>
           {Object.entries(collectionLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <select value={action} onChange={(e) => setAction(e.target.value)} className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
+        <select value={action} onChange={(e) => setAction(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
           <option value="all">همه عملیات</option>
           {['ایجاد', 'ویرایش', 'حذف', 'تأیید', 'امضا', 'ورود', 'ورود ناموفق', 'پشتیبان‌گیری', 'بازیابی', 'ارتقا'].map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
@@ -127,7 +127,7 @@ export function AuditLog() {
 
       {viewing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setViewing(null)} role="dialog" aria-modal="true">
-          <div className="w-full max-w-2xl max-h-[85vh] overflow-auto rounded-2xl bg-white dark:bg-slate-800 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-2xl max-h-[85vh] overflow-auto rounded-2xl bg-[color:var(--gg-card)] dark:bg-slate-800 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-slate-100">{viewing.summary}</h3>

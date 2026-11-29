@@ -145,9 +145,9 @@ export function Documents() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-48 max-w-md">
           <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام فایل، مالک یا نوع..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام فایل، مالک یا نوع..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
-        <button onClick={() => { setFolder('all'); setSearch(''); }} className={`px-3 py-2 rounded-lg text-sm ${folder === 'all' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+        <button onClick={() => { setFolder('all'); setSearch(''); }} className={`px-3 py-2 rounded-lg text-sm ${folder === 'all' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-[color:var(--gg-card)] dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
           همه پوشه‌ها ({faNum(docs.length)})
         </button>
         <span className="text-xs text-slate-400">{faNum(filtered.length)} سند</span>

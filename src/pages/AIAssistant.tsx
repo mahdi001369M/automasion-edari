@@ -1,157 +1,260 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
-import { Brain, Send, Sparkles, FileText, Mail, Calendar } from 'lucide-react';
-import { useState } from 'react';
-import { letters, tasks, meetings, contracts, employees, supportTickets, purchaseRequests } from '../data/mockData';
+import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { secondaryButtonClass } from '../components/ui/Modal';
+import { api, type AiModelOption, type AiStatus } from '../lib/api';
+import { AI_DEFAULT_MODEL, AI_MODELS } from '../lib/ai-models';
+import {
+  Brain, Send, Sparkles, FileText, Mail, Calendar, ShieldCheck, AlertTriangle, Loader2, Cpu, Trash2, Check,
+} from 'lucide-react';
 
-const fa = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
-
-function buildAnswer(q: string): string {
-  const text = q.trim();
-
-  if (/نامه|مکاتبه/.test(text)) {
-    const pending = letters.filter((l) => l.status === 'pending').length;
-    const latest = letters.slice(0, 3).map((l) => `• ${l.number} — ${l.subject}`).join('\n');
-    return `در سامانه ${fa(letters.length)} نامه ثبت شده است؛ ${fa(pending)} نامه در انتظار بررسی است.\nآخرین نامه‌ها:\n${latest}`;
-  }
-
-  if (/وظیفه|وظایف|کارها/.test(text)) {
-    const byStatus = (s: string) => tasks.filter((t) => t.status === s).length;
-    const urgent = tasks.filter((t) => t.priority === 'urgent' || t.priority === 'high').slice(0, 4).map((t) => `• ${t.title} (مهلت ${t.deadline})`).join('\n');
-    return `وضعیت وظایف: در انتظار ${fa(tasks.filter((t) => t.status === 'todo').length)} | در حال انجام ${fa(byStatus('in-progress'))} | در بررسی ${fa(byStatus('review'))} | انجام‌شده ${fa(byStatus('done'))}.\nوظایف مهم:\n${urgent || '—'}`;
-  }
-
-  if (/قرارداد|حقوقی/.test(text)) {
-    const expiring = contracts.filter((c) => c.status === 'expiring');
-    return expiring.length
-      ? `${fa(expiring.length)} قرارداد نزدیک پایان است:\n${expiring.map((c) => `• ${c.number} — ${c.counterparty} (پایان ${c.endDate})`).join('\n')}`
-      : 'در حال حاضر هیچ قراردادی در آستانه پایان نیست.';
-  }
-
-  if (/جلسه|مصوبه|مصوبات/.test(text)) {
-    const pending = meetings.flatMap((m) => m.resolutions.filter((r) => r.status !== 'completed').map((r) => `• ${r.text} — مسئول: ${r.assignee} (مهلت ${r.deadline})`));
-    return `در سامانه ${fa(meetings.length)} جلسه ثبت شده است.\nمصوبات انجام‌نشده (${fa(pending.length)} مورد):\n${pending.slice(0, 5).join('\n') || '—'}`;
-  }
-
-  if (/کارمند|پرسنل|منابع انسانی/.test(text)) {
-    return `تعداد کارکنان ثبت‌شده: ${fa(employees.length)} نفر.\nفعال: ${fa(employees.filter((e) => e.status === 'active').length)} | مرخصی: ${fa(employees.filter((e) => e.status === 'on-leave').length)} | غیرفعال: ${fa(employees.filter((e) => e.status === 'inactive').length)}`;
-  }
-
-  if (/خرید|تأمین/.test(text)) {
-    return `${fa(purchaseRequests.length)} درخواست خرید ثبت شده که ${fa(purchaseRequests.filter((p) => p.status === 'pending').length)} مورد در انتظار تأیید است.`;
-  }
-
-  if (/پشتیبانی|تیکت/.test(text)) {
-    return `${fa(supportTickets.length)} تیکت پشتیبانی ثبت شده؛ ${fa(supportTickets.filter((t) => t.status === 'open').length)} تیکت باز است.`;
-  }
-
-  if (/فوری|عقب‌افتاده|تأخیر/.test(text)) {
-    const urgent = tasks.filter((t) => t.priority === 'urgent' && t.status !== 'done');
-    return urgent.length ? `وظایف فوری:\n${urgent.map((t) => `• ${t.title} — ${t.assignee} (مهلت ${t.deadline})`).join('\n')}` : 'وظیفه فوری بازی وجود ندارد.';
-  }
-
-  if (/گزارش|عملکرد|خلاصه/.test(text)) {
-    return `خلاصه وضعیت گروه:\n• نامه‌ها: ${fa(letters.length)} (${fa(letters.filter((l) => l.status === 'pending').length)} در انتظار)\n• وظایف فعال: ${fa(tasks.filter((t) => t.status !== 'done').length)}\n• جلسات: ${fa(meetings.length)}\n• قراردادهای فعال: ${fa(contracts.filter((c) => c.status === 'active').length)}\n• درخواست‌های خرید باز: ${fa(purchaseRequests.filter((p) => p.status === 'pending').length)}`;
-  }
-
-  return 'می‌توانم درباره نامه‌ها، وظایف، جلسات و مصوبات، قراردادها، کارکنان، خرید و تیکت‌های پشتیبانی خلاصه و تحلیل بدهم. مثلاً بپرسید: «نامه‌های امروز را خلاصه کن» یا «قراردادهای نزدیک پایان را نشان بده».';
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  meta?: string;
+  error?: boolean;
 }
+
+const SUGGESTIONS = [
+  'خلاصه وضعیت نامه‌های در انتظار را بده',
+  'وظایف عقب‌افتاده را فهرست کن',
+  'قراردادهای نزدیک پایان را نشان بده',
+  'گزارش مدیریتی کوتاه از وضعیت گروه تهیه کن',
+  'مصوبات انجام‌نشده جلسات را استخراج کن',
+];
 
 export function AIAssistant() {
   const [input, setInput] = useState('');
-  const [messages, setMessages] = useState([
-    { role: 'assistant', text: 'سلام! من دستیار هوش مصنوعی گروه کارخانه‌های طلایی و بامزه هستم. چگونه می‌توانم کمک کنم؟' },
+  const [busy, setBusy] = useState(false);
+  const [notConfigured, setNotConfigured] = useState(false);
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [models, setModels] = useState<AiModelOption[]>(AI_MODELS);
+  const [model, setModel] = useState(AI_DEFAULT_MODEL);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      role: 'assistant',
+      text: 'سلام. من دستیار سازمانی GOLDEN GROUP هستم و فقط به داده‌های مجاز حساب شما دسترسی دارم. پرسش خود را بنویسید تا بر پایه رکوردهای واقعی سامانه پاسخ دهم.',
+      meta: 'پاسخ‌ها فقط از داده‌های سرور ساخته می‌شوند',
+    },
   ]);
+  const listRef = useRef<HTMLDivElement>(null);
 
-  const suggestions = [
-    'خلاصه نامه‌های امروز را بده',
-    'مصوبات عقب‌افتاده را نشان بده',
-    'گزارش عملکرد ماهانه تهیه کن',
-    'وظایف فوری را لیست کن',
-    'قراردادهای نزدیک به پایان را نشان بده',
-  ];
+  useEffect(() => {
+    let alive = true;
+    api.aiStatus()
+      .then((next) => {
+        if (!alive) return;
+        setStatus(next);
+        if (Array.isArray(next.models) && next.models.length > 0) {
+          setModels(next.models);
+          setModel((current) => (next.models.some((item) => item.id === current) ? current : next.model));
+        } else if (next.model) {
+          setModel(next.model);
+        }
+        setNotConfigured(!next.configured);
+      })
+      .catch(() => { /* وضعیت نامشخص: پیام خطا هنگام ارسال نمایش داده می‌شود */ });
+    return () => { alive = false; };
+  }, []);
 
-  const handleSend = () => {
-    if (!input.trim()) return;
-    const question = input;
-    setMessages(prev => [...prev, { role: 'user', text: question }]);
+  const activeModel = models.find((item) => item.id === model) ?? models[0];
+  const offline = notConfigured || status?.configured === false;
+
+  const scrollToEnd = () => {
+    window.setTimeout(() => {
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+    }, 30);
+  };
+
+  const ask = async (question: string) => {
+    const text = question.trim();
+    if (!text || busy) return;
+    setMessages((prev) => [...prev, { role: 'user', text }]);
     setInput('');
-    setTimeout(() => {
-      setMessages(prev => [...prev, { role: 'assistant', text: buildAnswer(question) }]);
-    }, 500);
+    setBusy(true);
+    scrollToEnd();
+    try {
+      const res = await api.askAi(text, model);
+      const answerModel = models.find((item) => item.id === res.model);
+      setMessages((prev) => [...prev, {
+        role: 'assistant',
+        text: res.answer || 'پاسخی از سرویس دریافت نشد.',
+        meta: `محدوده دسترسی: ${res.scope} · مدل: ${answerModel?.label ?? res.model}${res.provider ? ` (${res.provider})` : ''}`,
+      }]);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'ارتباط با سرویس هوش مصنوعی ناموفق بود';
+      if (/تنظیم نشده|AI_API_KEY|OPENAI_API_KEY|501/.test(message)) setNotConfigured(true);
+      setMessages((prev) => [...prev, { role: 'assistant', text: message, error: true }]);
+    } finally {
+      setBusy(false);
+      scrollToEnd();
+    }
+  };
+
+  const clearChat = () => {
+    setMessages([{
+      role: 'assistant',
+      text: 'گفتگو پاک شد. پرسش تازه خود را بنویسید تا بر پایه داده‌های مجاز پاسخ دهم.',
+      meta: 'پاسخ‌ها فقط از داده‌های سرور ساخته می‌شوند',
+    }]);
   };
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">دستیار هوش مصنوعی سازمانی</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">خلاصه‌سازی، تحلیل و پاسخ به پرسش‌های مدیریتی</p>
+    <div className="animate-fadeIn space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold text-brand-900 sm:text-2xl dark:text-cream-50">دستیار هوش مصنوعی سازمانی</h1>
+          <p className="mt-1 text-xs text-brand-900/55 sm:text-sm dark:text-brand-300">خلاصه‌سازی، تحلیل و پاسخ بر پایه داده‌های مجاز حساب شما</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={offline ? 'gold' : 'brand'}>
+            {offline ? <AlertTriangle size={11} /> : <Sparkles size={11} />}
+            {offline ? 'در انتظار کلید سرور' : `متصل · ${activeModel?.label ?? 'GPT‑6.2'}`}
+          </Badge>
+          <Badge variant="brand">
+            <ShieldCheck size={11} /> کلید سرویس فقط در سرور
+          </Badge>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <Card title="گفتگو با دستیار هوشمند" className="h-[500px] flex flex-col">
-            <div className="flex-1 overflow-y-auto space-y-4 mb-4">
-              {messages.map((m, i) => (
-                <div key={i} className={`flex ${m.role === 'user' ? 'justify-start' : 'justify-end'}`}>
-                  <div className={`max-w-[80%] px-4 py-3 rounded-2xl text-sm ${
-                    m.role === 'user'
-                      ? 'bg-emerald-600 text-white rounded-br-sm'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-bl-sm'
-                  }`}>
-                    {m.role === 'assistant' && <Brain size={14} className="inline ml-2 text-emerald-500" />}
-                    {m.text}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 border-t border-slate-100 dark:border-slate-700/50 pt-4">
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                placeholder="پرسش خود را بنویسید..."
-                className="flex-1 px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 border-none text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-              />
-              <button onClick={handleSend} className="p-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors">
-                <Send size={18} />
-              </button>
-            </div>
-          </Card>
+      {offline && (
+        <div role="alert" className="rounded-xl border border-gold-600/30 bg-gold-300/20 px-4 py-3 text-sm text-brand-900 dark:border-gold-500/25 dark:bg-gold-500/10 dark:text-gold-300">
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={16} /> دستیار هنوز به سرویس هوش مصنوعی متصل نیست</p>
+          <p className="mt-1 text-xs leading-6">
+            مدیر سامانه باید متغیر محیطی <code dir="ltr">AI_API_KEY</code> را در محیط سرور (Sites → Secrets یا Environment Variables) تنظیم کند.
+            کلید فقط در سرور خوانده می‌شود و هرگز به مرورگر نمی‌رسد. تا آن زمان این صفحه فقط پیام خطا نشان می‌دهد و هیچ پاسخ ساختگی تولید نمی‌کند.
+          </p>
         </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="گفتگو با دستیار هوشمند" className="lg:col-span-2" padded={false}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-900/8 px-5 py-3 dark:border-brand-300/10">
+            <span className="flex items-center gap-2 text-[11px] text-brand-900/60 dark:text-brand-300">
+              <Cpu size={13} className="text-gold-600" />
+              مدل فعال: <strong className="font-semibold text-brand-900 dark:text-cream-50">{activeModel?.label}</strong>
+              {activeModel?.tier && <span className="rounded-md bg-brand-900/6 px-1.5 py-0.5 dark:bg-brand-300/10">{activeModel.tier}</span>}
+            </span>
+            <button onClick={clearChat} className={`${secondaryButtonClass} !px-2.5 !py-1.5 text-[11px]`}>
+              <Trash2 size={13} /> پاک‌کردن گفتگو
+            </button>
+          </div>
+          <div ref={listRef} className="h-[420px] space-y-3 overflow-y-auto p-5" aria-live="polite">
+            {messages.map((message, index) => (
+              <div key={index} className={`flex ${message.role === 'user' ? 'justify-start' : 'justify-end'}`}>
+                <div
+                  className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-7 ${
+                    message.role === 'user'
+                      ? 'rounded-br-sm bg-gradient-to-l from-brand-700 to-brand-600 text-white'
+                      : message.error
+                        ? 'rounded-bl-sm border border-red-500/25 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300'
+                        : 'rounded-bl-sm border border-brand-900/8 bg-cream-50 text-brand-900 dark:border-brand-300/10 dark:bg-brand-900/60 dark:text-cream-100'
+                  }`}
+                >
+                  {message.role === 'assistant' && <Brain size={14} className={`mb-1 inline ${message.error ? 'text-red-500' : 'text-gold-600'}`} aria-hidden />}
+                  <div>{message.text}</div>
+                  {message.meta && <p className="mt-2 text-[10px] opacity-60">{message.meta}</p>}
+                </div>
+              </div>
+            ))}
+            {busy && (
+              <div className="flex justify-end">
+                <div className="flex items-center gap-2 rounded-2xl border border-brand-900/8 bg-cream-50 px-4 py-3 text-xs text-brand-900/60 dark:border-brand-300/10 dark:bg-brand-900/60 dark:text-brand-300">
+                  <Loader2 size={14} className="animate-spin" /> در حال تحلیل داده‌های مجاز با {activeModel?.label}...
+                </div>
+              </div>
+            )}
+          </div>
+          <form
+            onSubmit={(event) => { event.preventDefault(); void ask(input); }}
+            className="flex items-center gap-2 border-t border-brand-900/8 p-4 dark:border-brand-300/10"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="پرسش خود را بنویسید..."
+              aria-label="پرسش از دستیار هوشمند"
+              className="flex-1 rounded-xl border border-brand-900/12 bg-[color:var(--gg-card)] px-4 py-2.5 text-sm text-brand-900 placeholder-brand-900/35 focus:border-gold-500/60 focus:outline-none focus:ring-2 focus:ring-gold-500/20 dark:border-brand-300/15 dark:bg-brand-950/40 dark:text-cream-50"
+            />
+            <Button type="submit" loading={busy} icon={<Send size={16} />} disabled={!input.trim()}>ارسال</Button>
+          </form>
+        </Card>
 
         <div className="space-y-4">
-          <Card title="قابلیت‌ها">
-            <div className="space-y-3">
-              {[
-                { icon: FileText, label: 'خلاصه‌سازی نامه‌ها' },
-                { icon: Mail, label: 'تهیه پیش‌نویس پاسخ' },
-                { icon: Calendar, label: 'استخراج وظایف از صورت‌جلسات' },
-                { icon: Sparkles, label: 'تحلیل روند مکاتبات' },
-                { icon: Brain, label: 'پاسخ به پرسش‌های مدیریتی' },
-              ].map((cap, i) => (
-                <div key={i} className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/30">
-                  <cap.icon size={18} className="text-emerald-600" />
-                  <span className="text-sm text-slate-700 dark:text-slate-300">{cap.label}</span>
-                </div>
-              ))}
+          <Card title="مدل هوش مصنوعی" subtitle="بهترین مدل به‌صورت پیش‌فرض انتخاب شده است">
+            <div className="space-y-2">
+              {models.map((option) => {
+                const selected = option.id === model;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setModel(option.id)}
+                    disabled={busy}
+                    aria-pressed={selected}
+                    className={`w-full rounded-xl border p-3 text-right transition-all disabled:opacity-60 ${
+                      selected
+                        ? 'border-gold-500/60 bg-gold-300/15 shadow-sm dark:bg-gold-500/10'
+                        : 'border-brand-900/10 hover:border-gold-500/40 hover:bg-cream-50 dark:border-brand-300/12 dark:hover:bg-brand-800/50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-brand-900 dark:text-cream-50">{option.label}</span>
+                      <span className="rounded-md bg-brand-900/6 px-1.5 py-0.5 text-[10px] text-brand-900/60 dark:bg-brand-300/10 dark:text-brand-300">{option.tier}</span>
+                      {selected && <Check size={14} className="mr-auto text-gold-600" />}
+                    </span>
+                    <span className="mt-1 block text-[11px] leading-5 text-brand-900/55 dark:text-brand-300">{option.note}</span>
+                  </button>
+                );
+              })}
             </div>
+            {status && (
+              <p className="mt-3 rounded-lg bg-brand-900/4 px-2.5 py-2 text-[10px] leading-5 text-brand-900/55 dark:bg-brand-300/8 dark:text-brand-300">
+                ارائه‌دهنده: <span dir="ltr">{status.provider}</span> · وضعیت: {status.configured ? 'کلید سرور تنظیم شده' : 'کلید سرور تنظیم نشده'}
+              </p>
+            )}
           </Card>
 
-          <Card title="پیشنهادات">
+          <Card title="قابلیت‌ها">
+            <ul className="space-y-2">
+              {[
+                { icon: FileText, label: 'خلاصه‌سازی نامه‌ها و اسناد' },
+                { icon: Mail, label: 'تهیه پیش‌نویس پاسخ مکاتبات' },
+                { icon: Calendar, label: 'استخراج وظایف از صورت‌جلسات' },
+                { icon: Sparkles, label: 'تحلیل روند مکاتبات و تأخیرها' },
+                { icon: Brain, label: 'گزارش مدیریتی بر پایه داده واقعی' },
+              ].map((capability) => (
+                <li key={capability.label} className="flex items-center gap-2.5 rounded-xl bg-brand-900/4 px-3 py-2 text-xs text-brand-900 dark:bg-brand-300/8 dark:text-brand-300">
+                  <capability.icon size={15} className="shrink-0 text-gold-600" /> {capability.label}
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card title="پیشنهاد پرسش" subtitle="برای شروع یکی را انتخاب کنید">
             <div className="space-y-2">
-              {suggestions.map((s, i) => (
+              {SUGGESTIONS.map((suggestion) => (
                 <button
-                  key={i}
-                  onClick={() => {
-                    setMessages(prev => [...prev, { role: 'user', text: s }, { role: 'assistant', text: buildAnswer(s) }]);
-                  }}
-                  className="w-full text-right px-3 py-2.5 rounded-xl text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 transition-colors border border-slate-200 dark:border-slate-700"
+                  key={suggestion}
+                  onClick={() => void ask(suggestion)}
+                  disabled={busy}
+                  className="w-full rounded-xl border border-brand-900/10 px-3 py-2 text-right text-xs text-brand-900 transition-colors hover:border-gold-500/50 hover:bg-cream-50 disabled:opacity-50 dark:border-brand-300/12 dark:text-brand-300 dark:hover:bg-brand-800/50"
                 >
-                  {s}
+                  {suggestion}
                 </button>
               ))}
             </div>
+          </Card>
+
+          <Card title="محدوده دسترسی">
+            <p className="text-xs leading-6 text-brand-900/60 dark:text-brand-300">
+              دستیار فقط رکوردهای مجاز حساب شما را می‌بیند. برای بررسی سطح دسترسی به
+              <Link to="/users" className="mx-1 font-semibold text-brand-700 underline dark:text-gold-300">کاربران و دسترسی</Link>
+              مراجعه کنید.
+            </p>
           </Card>
         </div>
       </div>

@@ -31,6 +31,17 @@ function reportSyncError(message: string) {
  * state که هم در localStorage (برای نمایش سریع و کار آفلاین) و هم در پایگاه‌داده
  * مرکزی سرور ذخیره می‌شود؛ همه کاربران داده مشترک می‌بینند.
  */
+/** مجموعه‌هایی که اطلاعات نمایش‌داده‌شده‌شان نمونه است (نه داده واقعی سرور) */
+const sampleCollections = new Set<string>();
+
+function markSample(key: string, isSample: boolean) {
+  if (isSample) sampleCollections.add(key);
+  else sampleCollections.delete(key);
+  window.dispatchEvent(new CustomEvent('gg-sample-data', { detail: sampleCollections.size }));
+}
+
+export const sampleDataCount = () => sampleCollections.size;
+
 export function usePersistedState<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => readLocal(key, initial));
   const [ready, setReady] = useState(false);
@@ -50,6 +61,7 @@ export function usePersistedState<T>(key: string, initial: T) {
           lastSynced.current = JSON.stringify(res.items);
           setValue(res.items as unknown as T);
           setReady(true);
+          markSample(key, false);
           return;
         }
         // نخستین بار: داده‌های اولیه صفحه به سرور منتقل می‌شود
@@ -62,6 +74,7 @@ export function usePersistedState<T>(key: string, initial: T) {
         setReady(true);
         const seedable = Array.isArray(seed) && seed.length > 0 &&
           (hadLocalData || (Array.isArray(initial) && (initial as unknown[]).length > 0));
+        markSample(key, seedable);
         if (seedable) {
           api.putCollection(key, seed as { id?: string }[]).then((push) => {
             if (alive) lastSynced.current = JSON.stringify(push.items);
@@ -114,8 +127,14 @@ export function usePersistedState<T>(key: string, initial: T) {
   return [value, setValue] as const;
 }
 
-export const faNum = (n: number | string) =>
-  String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+export const faNum = (n: number | string | null | undefined) =>
+  String(n ?? 0).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+
+/** ارقام فارسی/عربی را به لاتین تبدیل می‌کند تا مقایسه تاریخ با داده سرور درست باشد. */
+export const enDigits = (value: string) => String(value ?? '')
+  .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+  .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  .trim();
 
 export const todayFa = () => new Date().toLocaleDateString('fa-IR');
 

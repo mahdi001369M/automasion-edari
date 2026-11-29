@@ -88,7 +88,7 @@ export function SearchPage() {
           aria-label="عبارت جستجو"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="w-full pr-12 pl-4 py-4 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base focus:outline-none focus:ring-2 focus:ring-emerald-500/30 shadow-sm"
+          className="w-full pr-12 pl-4 py-4 rounded-2xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-base focus:outline-none focus:ring-2 focus:ring-emerald-500/30 shadow-sm"
           autoFocus
         />
       </div>
@@ -98,14 +98,14 @@ export function SearchPage() {
           <button
             key={filter.key}
             onClick={() => setCategory(filter.key)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${category === filter.key ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${category === filter.key ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-[color:var(--gg-card)] dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
           >
             {filter.label}
           </button>
         ))}
         <button
           onClick={() => { setQuery(''); setCategory('all'); }}
-          className="p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600 transition-colors"
+          className="p-2 rounded-lg bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-emerald-600 transition-colors"
           title="پاک‌کردن فیلترها"
           aria-label="پاک‌کردن فیلترها"
         >

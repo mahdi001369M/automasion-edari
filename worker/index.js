@@ -1,4 +1,5 @@
 import { SCHEMA_STATEMENTS } from './schema.js';
+import { AI_MODELS, AI_DEFAULT_MODEL, AI_ALLOWED_MODELS } from '../src/lib/ai-models.ts';
 import {
   json, fail, ok, nowIso, newId, normalizeEmail, can, isAdmin, canAudit,
   companyOf, inCompanyScope, visibleRecord, slaDueAt, isOverdue, escalationLevel,
@@ -38,8 +39,189 @@ const SEED_ACCOUNTS = [
   ['امیر حسینی', 'a.hosseini@goldengroup.ir', 'مدیر IT', ['group']],
 ];
 
-const DEFAULT_PASSWORD = 'Golden@1403';
 const ORG_ID = 'org-golden';
+const DEFAULT_APPEARANCE_POLICY = {
+  defaultTheme: 'emerald', force: false, allowedThemes: null, roleThemes: {}, companyThemes: {},
+};
+const LEGACY_DEFAULT_PASSWORD = 'Golden@1403';
+const PASSWORD_MIN_LENGTH = 10;
+
+/** رمز تصادفی امن برای راه‌اندازی اولیه (بدون کاراکترهای مبهم) */
+const strongRandomPassword = (length = 16) => {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*-_=+';
+  const all = letters + digits + symbols;
+  const arr = crypto.getRandomValues(new Uint32Array(length));
+  const out = [];
+  for (let i = 0; i < length; i += 1) out.push(all[arr[i] % all.length]);
+  out[0] = letters[arr[0] % letters.length];
+  out[1] = digits[arr[1] % digits.length];
+  out[2] = symbols[arr[2] % symbols.length];
+  return out.join('');
+};
+
+const weakPassword = (password) =>
+  !password || password.length < PASSWORD_MIN_LENGTH || password === LEGACY_DEFAULT_PASSWORD;
+
+/* -------------------------- تحلیل و دستیار هوشمند -------------------------- */
+
+// فهرست مدل‌ها از منبع واحد مشترک با فرانت‌اند می‌آید: src/lib/ai-models.ts
+const AI_DEFAULT_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
+
+const aiConfigured = (env) => Boolean(env.AI_API_KEY || env.OPENAI_API_KEY);
+
+/** آدرس سرویس: به‌صورت پیش‌فرض OpenAI و در صورت نیاز هر سرویس سازگار با OpenAI */
+const aiEndpoint = (env) => {
+  const base = String(env.AI_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (base) return /\/chat\/completions$/.test(base) ? base : `${base}/chat/completions`;
+  return String(env.AI_ENDPOINT || '').trim() || AI_DEFAULT_ENDPOINT;
+};
+
+const aiProviderName = (env) => {
+  try {
+    return new URL(aiEndpoint(env)).hostname;
+  } catch {
+    return 'openai';
+  }
+};
+
+/** مدل انتخابی: درخواست کاربر، سپس AI_MODEL سرور و در نهایت بهترین مدل پیش‌فرض */
+const aiModel = (env, requested) => {
+  const allowed = [...AI_ALLOWED_MODELS];
+  const envModel = String(env.AI_MODEL || '').trim();
+  if (envModel && !allowed.includes(envModel)) allowed.unshift(envModel);
+  const wanted = String(requested || envModel || AI_DEFAULT_MODEL).trim();
+  return allowed.includes(wanted) ? wanted : AI_DEFAULT_MODEL;
+};
+
+const FA_MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+
+/** روند ماهانه نامه‌ها بر اساس تاریخ شمسی رکوردها (بدون داده ساختگی) */
+function buildLettersTrend(letters) {
+  const buckets = new Map();
+  for (const letter of letters) {
+    const raw = String(letter.date ?? letter.createdAt ?? '').replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+    const match = raw.match(/(\d{4})\/(\d{1,2})/);
+    if (!match) continue;
+    const key = `${match[1]}/${String(Number(match[2])).padStart(2, '0')}`;
+    if (!buckets.has(key)) buckets.set(key, { key, incoming: 0, outgoing: 0, internal: 0, total: 0 });
+    const bucket = buckets.get(key);
+    if (letter.type === 'incoming') bucket.incoming += 1;
+    else if (letter.type === 'outgoing') bucket.outgoing += 1;
+    else bucket.internal += 1;
+    bucket.total += 1;
+  }
+  return [...buckets.values()]
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .slice(-8)
+    .map((b) => {
+      const month = Number(b.key.split('/')[1]);
+      return { month: FA_MONTHS[month - 1] || b.key, ...b };
+    });
+}
+
+/** آخرین رویدادهای قابل مشاهده برای کاربر (فقط بخش‌های مجاز) */
+async function recentAudit(env, account) {
+  if (!canAudit(account)) return [];
+  const { results } = await env.DB.prepare(
+    'SELECT id, account_name, action, collection, summary, created_at FROM audit_log WHERE org_id = ? ORDER BY id DESC LIMIT 8',
+  ).bind(ORG_ID).all();
+  return results || [];
+}
+
+/** سلامت واقعی سامانه: پاسخ پایگاه داده، زمان پاسخ و آمار ذخیره‌سازی */
+async function systemHealth(env) {
+  const started = Date.now();
+  let ok = true;
+  try {
+    await env.DB.prepare('SELECT 1 AS ok').first();
+  } catch {
+    ok = false;
+  }
+  const counts = await env.DB.prepare(
+    'SELECT (SELECT COUNT(*) FROM records WHERE deleted_at IS NULL) AS records, (SELECT COUNT(*) FROM accounts WHERE status = \'active\') AS accounts, (SELECT COUNT(*) FROM sessions WHERE expires_at > ?) AS sessions',
+  ).bind(nowIso()).first().catch(() => null);
+  const backups = await env.DB.prepare('SELECT COUNT(*) AS c, MAX(created_at) AS last FROM backups WHERE org_id = ?')
+    .bind(ORG_ID).first().catch(() => null);
+  return {
+    db: ok ? 'ok' : 'error',
+    responseMs: Date.now() - started,
+    records: counts?.records ?? 0,
+    activeAccounts: counts?.accounts ?? 0,
+    activeSessions: counts?.sessions ?? 0,
+    backups: backups?.c ?? 0,
+    lastBackupAt: backups?.last ?? null,
+    storage: env.FILES ? 'available' : 'disabled',
+    ai: aiConfigured(env) ? 'configured' : 'not_configured',
+    aiModel: aiModel(env),
+    aiProvider: aiProviderName(env),
+    checkedAt: nowIso(),
+  };
+}
+
+/** خلاصه داده‌های مجاز کاربر برای دستیار هوشمند (بدون دسترسی فراتر از مجوز) */
+async function buildAiContext(env, account) {
+  const { results } = await env.DB.prepare(
+    'SELECT collection, data FROM records WHERE org_id = ? AND deleted_at IS NULL LIMIT 4000',
+  ).bind(ORG_ID).all();
+  const rows = (results || [])
+    .map((r) => ({ collection: r.collection, ...safeJson(r.data, {}) }))
+    .filter((r) => visibleRecord(account, r));
+  const pick = (collection, keys, limit = 40) => rows
+    .filter((r) => r.collection === collection)
+    .slice(0, limit)
+    .map((r) => Object.fromEntries(keys.filter((k) => r[k] !== undefined && r[k] !== '').map((k) => [k, r[k]])));
+  const scopeLabel = isAdmin(account)
+    ? 'کل گروه'
+    : (Array.isArray(account.companies) ? account.companies.join('، ') : 'محدوده کاربر');
+  return {
+    scopeLabel,
+    user: { name: account.name, role: account.role },
+    letters: pick('gg_letters_v1', ['number', 'subject', 'sender', 'recipient', 'status', 'priority', 'date', 'deadline', 'assignee']),
+    tasks: pick('gg_tasks_v1', ['title', 'assignee', 'status', 'priority', 'progress', 'deadline']),
+    meetings: pick('gg_meetings_v1', ['title', 'date', 'time', 'status', 'resolutions']),
+    contracts: pick('gg_contracts_v1', ['number', 'counterparty', 'subject', 'endDate', 'status', 'amount']),
+    employees: pick('gg_employees_v1', ['name', 'position', 'department', 'status'], 60),
+    documents: pick('gg_documents_v1', ['name', 'folder', 'confidentiality', 'createdAt'], 60),
+    purchases: pick('gg_purchases_v1', ['number', 'description', 'status', 'priority']),
+    support: pick('gg_support_v1', ['number', 'title', 'status', 'priority']),
+  };
+}
+
+async function callAiProvider({ key, model, question, context, endpoint, effort }) {
+  const system = [
+    'تو دستیار سازمانی سامانه اتوماسیون گروه صنعتی GOLDEN GROUP هستی.',
+    'فقط بر اساس داده‌های JSON که در ادامه می‌آید پاسخ بده و هیچ آمار یا عددی از خودت نساز.',
+    'اگر داده‌ای موجود نیست صریحاً بگو «اطلاعاتی در دسترس نیست».',
+    'پاسخ را کوتاه، ساختاریافته و فارسی بنویس. تاریخ‌ها شمسی و به‌صورت متن هستند.',
+    `محدوده دسترسی کاربر: ${context.scopeLabel}`,
+  ].join('\n');
+  const payload = {
+    model,
+    max_completion_tokens: 2400,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: `داده‌های مجاز:\n${JSON.stringify(context).slice(0, 60_000)}\n\nسوال کاربر: ${question}` },
+    ],
+  };
+  if (effort) payload.reasoning_effort = String(effort);
+  const response = await fetch(endpoint || AI_DEFAULT_ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = data?.error?.message || `خطای سرویس هوش مصنوعی (${response.status})`;
+    throw fail(`سرویس هوش مصنوعی پاسخ نداد: ${message}`, 502, 'ai_provider_error');
+  }
+  const content = data?.choices?.[0]?.message?.content;
+  const text = Array.isArray(content)
+    ? content.map((part) => String(part?.text || '')).join('')
+    : String(content || '');
+  return text.trim();
+}
 
 let schemaReady = false;
 
@@ -51,8 +233,15 @@ async function ensureSchema(env) {
     const t = nowIso();
     await env.DB.prepare(`INSERT OR IGNORE INTO orgs (id, name, created_at) VALUES (?, ?, ?)`)
       .bind(ORG_ID, 'گروه صنعتی GOLDEN GROUP', t).run();
-    const passwordHash = await hashPassword(DEFAULT_PASSWORD);
+    // راه‌اندازی اولیه: هیچ رمز پیش‌فرض ثابتی وجود ندارد.
+    // اگر اپراتور متغیر امن BOOTSTRAP_ADMIN_PASSWORD را تنظیم کرده باشد از آن استفاده می‌شود،
+    // در غیر این صورت برای هر حساب یک رمز تصادفی ساخته و یک‌بار در گزارش سرور ثبت می‌شود.
+    const bootstrapPassword = String(env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
     for (const [name, email, role, companies] of SEED_ACCOUNTS) {
+      const isMainAdmin = normalizeEmail(email) === 'admin@goldengroup.ir';
+      const initialPassword = isMainAdmin && !weakPassword(bootstrapPassword)
+        ? bootstrapPassword
+        : strongRandomPassword(16);
       await env.DB.prepare(
         `INSERT OR IGNORE INTO accounts (id, org_id, email, name, role, permissions, companies, status, password_hash, must_change, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?)`,
@@ -60,14 +249,36 @@ async function ensureSchema(env) {
         `acc-${normalizeEmail(email).split('@')[0].replace(/[^a-z0-9]/g, '')}`,
         ORG_ID, normalizeEmail(email), name, role,
         JSON.stringify(ROLE_PERMISSIONS[role] ?? ['مشاهده']), JSON.stringify(companies),
-        passwordHash, t, t,
+        await hashPassword(initialPassword), t, t,
       ).run();
+      if (!(isMainAdmin && !weakPassword(bootstrapPassword))) {
+        console.log(`[bootstrap] رمز اولیه یک‌بارمصرف برای ${normalizeEmail(email)}: ${initialPassword} — پس از نخستین ورود تغییر آن اجباری است.`);
+      }
     }
     await env.DB.prepare(`INSERT OR IGNORE INTO settings (org_id, key, value, updated_at) VALUES (?, 'sla_hours', '48', ?)`)
       .bind(ORG_ID, t).run();
     await env.DB.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded_v2', ?)`).bind(t).run();
   }
+  // مهاجرت امنیتی: هر حسابی که هنوز با رمز پیش‌فرض قدیمی کار می‌کند،
+  // با رمز تصادفی جدید بازنشانی و نشست‌هایش باطل می‌شود.
+  await rotateLegacyPasswords(env);
   schemaReady = true;
+}
+
+let legacyRotated = false;
+
+async function rotateLegacyPasswords(env) {
+  if (legacyRotated) return;
+  legacyRotated = true;
+  const { results } = await env.DB.prepare('SELECT id, email, password_hash FROM accounts WHERE password_hash IS NOT NULL').all();
+  for (const row of results || []) {
+    if (!(await verifyPassword(LEGACY_DEFAULT_PASSWORD, row.password_hash))) continue;
+    const replacement = strongRandomPassword(16);
+    await env.DB.prepare('UPDATE accounts SET password_hash = ?, must_change = 1, updated_at = ? WHERE id = ?')
+      .bind(await hashPassword(replacement), nowIso(), row.id).run();
+    await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(row.id).run();
+    console.log(`[security] رمز پیش‌فرض قدیمی برای ${row.email} غیرفعال شد. رمز یک‌بارمصرف جدید: ${replacement}`);
+  }
 }
 
 /* ---------------------------------- auth --------------------------------- */
@@ -394,16 +605,24 @@ async function handleApi(request, env, url) {
   }
 
   if (path === '/auth/password' && method === 'POST') {
-    const account = await requireAccount(request, env);
+    const session = await currentSession(request, env);
+    if (!session) return fail('برای ادامه باید وارد سامانه شوید.', 401, 'unauthorized');
+    const account = session.account;
     const body = await request.json().catch(() => ({}));
     const current = String(body.currentPassword ?? '');
     const next = String(body.newPassword ?? '');
-    if (next.length < 8) return fail('رمز جدید باید حداقل ۸ کاراکتر باشد.', 400);
+    if (weakPassword(next)) {
+      return fail(`رمز جدید باید حداقل ${PASSWORD_MIN_LENGTH} کاراکتر و متفاوت از رمز پیش‌فرض باشد.`, 400, 'weak_password');
+    }
+    if (next === current) return fail('رمز جدید نباید با رمز فعلی یکسان باشد.', 400, 'same_password');
     const row = await env.DB.prepare('SELECT password_hash FROM accounts WHERE id = ?').bind(account.id).first();
     if (!(await verifyPassword(current, row?.password_hash))) return fail('رمز فعلی صحیح نیست.', 400);
     await env.DB.prepare('UPDATE accounts SET password_hash = ?, must_change = 0, updated_at = ? WHERE id = ?')
       .bind(await hashPassword(next), nowIso(), account.id).run();
-    await audit(env, account, 'تغییر رمز', 'auth', account.id, 'تغییر رمز عبور', null, null, clientIp(request));
+    // سیاست امنیتی: پس از تغییر رمز، همه نشست‌های قبلی (روی دستگاه‌های دیگر) باطل می‌شوند
+    await env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND token != ?')
+      .bind(account.id, session.token).run();
+    await audit(env, account, 'تغییر رمز', 'auth', account.id, 'تغییر رمز عبور و ابطال نشست‌های قبلی', null, null, clientIp(request));
     return ok();
   }
 
@@ -421,6 +640,62 @@ async function handleApi(request, env, url) {
     if (error instanceof Response) {
       if (path === '/verify' || path.startsWith('/verify/')) { /* عمومی */ } else return error;
     } else throw error;
+  }
+
+  /* -------------------------- تنظیمات ظاهر -------------------------- */
+  if (path === '/preferences' && method === 'GET') {
+    if (!account) return fail('نیاز به ورود', 401);
+    const row = await env.DB.prepare('SELECT data FROM user_prefs WHERE org_id = ? AND account_id = ?')
+      .bind(ORG_ID, account.id).first();
+    const policy = safeJson(await getSetting(env, 'appearance_policy', 'null'), null) || DEFAULT_APPEARANCE_POLICY;
+    return ok({ state: row ? safeJson(row.data, null) : null, policy });
+  }
+
+  if (path === '/preferences' && method === 'PUT') {
+    if (!account) return fail('نیاز به ورود', 401);
+    const body = await request.json().catch(() => ({}));
+    const state = body.state;
+    if (!state || typeof state !== 'object') return fail('تنظیمات ظاهر نامعتبر است.', 400);
+    const serialized = JSON.stringify(state);
+    if (serialized.length > 120_000) return fail('حجم تنظیمات ظاهر بیش از حد مجاز است.', 413);
+    await env.DB.prepare(
+      `INSERT INTO user_prefs (org_id, account_id, data, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(org_id, account_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+    ).bind(ORG_ID, account.id, serialized, nowIso()).run();
+    const policy = safeJson(await getSetting(env, 'appearance_policy', 'null'), null) || DEFAULT_APPEARANCE_POLICY;
+    const roleAllowed = policy.roleThemes?.[account.role];
+    const allowed = Array.isArray(roleAllowed) ? roleAllowed : policy.allowedThemes;
+    const forced = !!policy.force;
+    const denied = !forced && Array.isArray(allowed) && allowed.length > 0 && !allowed.includes(state.themeId);
+    return ok({
+      policy,
+      notice: forced
+        ? 'تم سازمانی توسط مدیریت الزام شده است؛ انتخاب شخصی ذخیره شد اما اعمال نمی‌شود.'
+        : denied ? 'این تم برای نقش شما مجاز نیست؛ تم پیش‌فرض سازمان اعمال می‌شود.' : undefined,
+    });
+  }
+
+  if (path === '/preferences/org' && method === 'GET') {
+    if (!account) return fail('نیاز به ورود', 401);
+    const policy = safeJson(await getSetting(env, 'appearance_policy', 'null'), null) || DEFAULT_APPEARANCE_POLICY;
+    return ok({ policy });
+  }
+
+  if (path === '/preferences/org' && method === 'PUT') {
+    if (!account) return fail('نیاز به ورود', 401);
+    if (!isAdmin(account)) return fail('تنظیم سیاست ظاهر سازمان نیازمند دسترسی مدیریتی است.', 403);
+    const body = await request.json().catch(() => ({}));
+    const incoming = body.policy || {};
+    const policy = {
+      defaultTheme: String(incoming.defaultTheme || DEFAULT_APPEARANCE_POLICY.defaultTheme).slice(0, 60),
+      force: incoming.force === true,
+      allowedThemes: Array.isArray(incoming.allowedThemes) ? incoming.allowedThemes.slice(0, 60).map((t) => String(t).slice(0, 60)) : null,
+      roleThemes: incoming.roleThemes && typeof incoming.roleThemes === 'object' ? incoming.roleThemes : {},
+      companyThemes: incoming.companyThemes && typeof incoming.companyThemes === 'object' ? incoming.companyThemes : {},
+    };
+    await setSetting(env, 'appearance_policy', JSON.stringify(policy));
+    await audit(env, account, 'ویرایش', 'settings', null, 'تعیین سیاست ظاهر سازمان', null, policy, clientIp(request));
+    return ok({ policy });
   }
 
   if (path === '/settings' && method === 'GET') {
@@ -521,10 +796,16 @@ async function handleApi(request, env, url) {
     ).bind(ORG_ID).all();
     const rows = (results || []).map((r) => ({ collection: r.collection, company: r.company, updatedAt: r.updated_at, ...safeJson(r.data, {}) }))
       .filter((r) => visibleRecord(account, r));
-    const by = (c) => rows.filter((r) => r.collection === c);
+    const companyFilter = url.searchParams.get('company');
+    const scoped = companyFilter && companyFilter !== 'all'
+      ? rows.filter((r) => (r.factoryId || r.company) === companyFilter)
+      : rows;
+    const by = (c) => scoped.filter((r) => r.collection === c);
     const letters = by('gg_letters_v1').filter((r) => !from || String(r.date ?? '') >= from);
     const tasks = await env.DB.prepare(
-      `SELECT t.*, i.subject FROM workflow_tasks t JOIN workflow_instances i ON i.id = t.instance_id
+      `SELECT t.*, i.subject, a.name AS assignee_name FROM workflow_tasks t
+       JOIN workflow_instances i ON i.id = t.instance_id
+       LEFT JOIN accounts a ON a.id = t.assignee_id
        WHERE t.org_id = ? AND i.status = 'running'`,
     ).bind(ORG_ID).all();
     const taskRows = tasks.results || [];
@@ -564,10 +845,66 @@ async function handleApi(request, env, url) {
       }, {})).map(([name, value]) => ({ name, value })),
       overdueList: overdue.slice(0, 20).map((t) => ({
         id: t.id, subject: t.subject, step: t.step_name, dueAt: t.due_at,
-        level: escalationLevel(t.due_at), assignee: t.assignee_id,
+        level: escalationLevel(t.due_at), assignee: t.assignee_name || t.assignee_id,
       })),
       scheduledReports: safeJson(await getSetting(env, 'report_schedule', '[]'), []),
+      // ---- داده‌های تحلیلی داشبورد (همه از رکوردهای واقعی) ----
+      lettersTrend: buildLettersTrend(letters),
+      tasksByStatus: [
+        { name: 'انجام‌نشده', value: by('gg_tasks_v1').filter((t) => t.status === 'todo').length },
+        { name: 'در حال انجام', value: by('gg_tasks_v1').filter((t) => t.status === 'in-progress').length },
+        { name: 'در بررسی', value: by('gg_tasks_v1').filter((t) => t.status === 'review').length },
+        { name: 'انجام‌شده', value: by('gg_tasks_v1').filter((t) => t.status === 'done').length },
+      ],
+      meetingsUpcoming: by('gg_meetings_v1')
+        .filter((m) => m.status !== 'cancelled')
+        .sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))
+        .slice(0, 5)
+        .map((m) => ({ id: m.id, title: m.title, date: m.date, time: m.time, status: m.status })),
+      contractsExpiring: by('gg_contracts_v1')
+        .filter((c) => c.status === 'expiring' || c.status === 'active')
+        .filter((c) => c.endDate)
+        .sort((a, b) => String(a.endDate).localeCompare(String(b.endDate)))
+        .slice(0, 6)
+        .map((c) => ({ id: c.id, number: c.number, counterparty: c.counterparty, endDate: c.endDate, status: c.status })),
+      recentActivity: await recentAudit(env, account),
+      health: await systemHealth(env),
     });
+  }
+
+  // وضعیت دستیار: کلید فقط در سرور بررسی می‌شود و هرگز به مرورگر نمی‌رود
+  if (path === '/ai/status' && method === 'GET' && account) {
+    return ok({
+      configured: aiConfigured(env),
+      model: aiModel(env),
+      models: AI_MODELS,
+      provider: aiProviderName(env),
+    });
+  }
+
+  // دستیار هوش مصنوعی: کلید ارائه‌دهنده فقط در سرور نگهداری می‌شود
+  if (path === '/ai/ask' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const question = String(body.question ?? '').trim().slice(0, 2000);
+    if (question.length < 3) return fail('سوال را کامل‌تر بنویسید.', 400);
+    if (!aiConfigured(env)) {
+      return fail('کلید سرویس هوش مصنوعی برای سرور تنظیم نشده است (متغیر محیطی AI_API_KEY یا OPENAI_API_KEY).', 501, 'ai_not_configured');
+    }
+    if (String(await getSetting(env, 'ai_enabled', 'true')) === 'false') {
+      return fail('دستیار هوش مصنوعی توسط مدیر سامانه غیرفعال شده است.', 403, 'ai_disabled');
+    }
+    const context = await buildAiContext(env, account);
+    const model = aiModel(env, body.model);
+    const answer = await callAiProvider({
+      key: env.AI_API_KEY || env.OPENAI_API_KEY,
+      model,
+      question,
+      context,
+      endpoint: aiEndpoint(env),
+      effort: env.AI_REASONING_EFFORT,
+    });
+    await audit(env, account, 'هوش مصنوعی', 'ai', null, `پرسش: ${question.slice(0, 120)}`, null, null, clientIp(request));
+    return ok({ answer, model, scope: context.scopeLabel, provider: aiProviderName(env) });
   }
 
   if (path === '/serials/next' && method === 'POST' && account) {
@@ -604,16 +941,22 @@ async function handleApi(request, env, url) {
 
   const fileMatch = path.match(/^\/files\/([\w-]+)$/);
   if (fileMatch && method === 'GET' && account) {
+    // کنترل دسترسی: تنها دارایان مجوز «دانلود» یا بارگذارنده فایل
     const row = await env.DB.prepare('SELECT * FROM files WHERE id = ? AND org_id = ? AND deleted_at IS NULL')
       .bind(fileMatch[1], ORG_ID).first();
     if (!row || !env.FILES) return fail('فایل یافت نشد.', 404);
+    if (!can(account, 'دانلود') && row.uploaded_by !== account.id) {
+      return fail('مجوز دانلود فایل را ندارید.', 403);
+    }
     const object = await env.FILES.get(row.object_key);
     if (!object) return fail('فایل در فضای ذخیره‌سازی موجود نیست.', 404);
+    await audit(env, account, 'دانلود', 'files', row.id, `دانلود فایل «${row.name}»`, null, null, clientIp(request));
     return new Response(object.body, {
       headers: {
         'content-type': row.mime || 'application/octet-stream',
         'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(row.name)}`,
-        'cache-control': 'private, max-age=300',
+        'cache-control': 'private, no-store',
+        'x-content-type-options': 'nosniff',
       },
     });
   }
@@ -878,6 +1221,7 @@ async function handleApi(request, env, url) {
   }
 
   if (path === '/backups' && method === 'GET' && account) {
+    if (!isAdmin(account)) return fail('مجوز مشاهده نسخه‌های پشتیبان را ندارید.', 403);
     const { results } = await env.DB.prepare(
       'SELECT id, label, size, records, created_by, created_at FROM backups WHERE org_id = ? ORDER BY created_at DESC LIMIT 50',
     ).bind(ORG_ID).all();
@@ -886,19 +1230,28 @@ async function handleApi(request, env, url) {
 
   const backupMatch = path.match(/^\/backups\/([\w-]+)(\/download|\/restore)?$/);
   if (backupMatch && account) {
+    if (!isAdmin(account)) return fail('دسترسی به نسخه‌های پشتیبان تنها برای مدیران سامانه مجاز است.', 403);
     const row = await env.DB.prepare('SELECT * FROM backups WHERE id = ? AND org_id = ?').bind(backupMatch[1], ORG_ID).first();
     if (!row) return fail('نسخه پشتیبان یافت نشد.', 404);
     if (backupMatch[2] === '/download' && method === 'GET') {
       const object = await env.FILES?.get(row.object_key);
       if (!object) return fail('فایل پشتیبان در دسترس نیست.', 404);
+      await audit(env, account, 'دانلود', 'backup', row.id, `دانلود نسخه پشتیبان ${row.label}`, null, null, clientIp(request));
       return new Response(object.body, {
-        headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="backup-${row.id}.json"` },
+        headers: {
+          'content-type': 'application/json',
+          'content-disposition': `attachment; filename="backup-${row.id}.json"`,
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+        },
       });
     }
     if (backupMatch[2] === '/restore' && method === 'POST') {
-      if (!isAdmin(account)) return fail('مجوز بازیابی اطلاعات را ندارید.', 403);
       const body = await request.json().catch(() => ({}));
-      if (body.confirm !== 'RESTORE') return fail('برای بازیابی باید عبارت RESTORE تأیید شود.', 400);
+      // تأیید چندمرحله‌ای: عبارت تأیید + اعلام صریح از دست رفتن داده جاری
+      if (body.confirm !== 'RESTORE' || body.acknowledgeDataLoss !== true) {
+        return fail('بازیابی نیازمند تأیید چندمرحله‌ای است (عبارت RESTORE و پذیرش جایگزینی داده جاری).', 400, 'restore_not_confirmed');
+      }
       const object = await env.FILES?.get(row.object_key);
       if (!object) return fail('فایل پشتیبان در دسترس نیست.', 404);
       const payload = await object.json();
@@ -987,8 +1340,11 @@ async function handleApi(request, env, url) {
     const role = String(body.role || 'کارشناس');
     const permissions = Array.isArray(body.permissions) ? body.permissions : (ROLE_PERMISSIONS[role] ?? ['مشاهده']);
     const companies = Array.isArray(body.companies) ? body.companies : ['group'];
-    const password = String(body.password || DEFAULT_PASSWORD);
-    if (password.length < 8) return fail('رمز عبور باید حداقل ۸ کاراکتر باشد.', 400);
+    // هیچ رمز پیش‌فرضی وجود ندارد: تعیین رمز اولیه توسط مدیر الزامی است
+    const password = String(body.password ?? '');
+    if (weakPassword(password)) {
+      return fail(`تعیین رمز اولیه الزامی است (حداقل ${PASSWORD_MIN_LENGTH} کاراکتر و متفاوت از رمز پیش‌فرض).`, 400, 'weak_password');
+    }
     const id = newId('acc-');
     const now = nowIso();
     await env.DB.prepare(
@@ -1020,7 +1376,9 @@ async function handleApi(request, env, url) {
         nowIso(), id,
       ).run();
       if (body.password) {
-        if (String(body.password).length < 8) return fail('رمز عبور باید حداقل ۸ کاراکتر باشد.', 400);
+        if (weakPassword(String(body.password))) {
+          return fail(`رمز عبور باید حداقل ${PASSWORD_MIN_LENGTH} کاراکتر و متفاوت از رمز پیش‌فرض باشد.`, 400, 'weak_password');
+        }
         await env.DB.prepare('UPDATE accounts SET password_hash = ?, must_change = 1 WHERE id = ?')
           .bind(await hashPassword(String(body.password)), id).run();
         await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(id).run();
@@ -1046,7 +1404,7 @@ async function handleApi(request, env, url) {
   if (path === '/integrations/tokens' && method === 'GET') {
     if (!isAdmin(account)) return fail('مجوز مدیریت توکن‌ها را ندارید.', 403);
     const { results } = await env.DB.prepare(
-      'SELECT id, name, token_prefix, created_at, last_used_at, active FROM api_tokens WHERE org_id = ? ORDER BY created_at DESC',
+      'SELECT id, name, token_prefix, created_at, last_used_at, active FROM api_tokens WHERE org_id = ? AND active = 1 ORDER BY created_at DESC',
     ).bind(ORG_ID).all();
     return ok({ items: results || [] });
   }
@@ -1068,7 +1426,9 @@ async function handleApi(request, env, url) {
 
   const tokenMatch = path.match(/^\/integrations\/tokens\/([\w-]+)$/);
   if (tokenMatch && method === 'DELETE' && account && isAdmin(account)) {
-    await env.DB.prepare('UPDATE api_tokens SET active = 0 WHERE id = ? AND org_id = ?').bind(tokenMatch[1], ORG_ID).run();
+    const revoked = await env.DB.prepare('UPDATE api_tokens SET active = 0 WHERE id = ? AND org_id = ?').bind(tokenMatch[1], ORG_ID).run();
+    if (!revoked.meta?.changes) return fail('توکن فعالی با این شناسه یافت نشد.', 404);
+    await audit(env, account, 'ابطال', 'api_tokens', tokenMatch[1], 'ابطال توکن دسترسی', null, null, clientIp(request));
     return ok();
   }
 

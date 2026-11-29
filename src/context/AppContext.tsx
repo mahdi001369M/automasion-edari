@@ -4,6 +4,7 @@ import type { FactoryId } from '../types';
 import { factories } from '../data/mockData';
 import { api, type ServerNotification } from '../lib/api';
 import { useAuth } from './AuthContext';
+import { setThemeCompany, useTheme } from './ThemeContext';
 
 interface AppContextType {
   darkMode: boolean;
@@ -25,24 +26,26 @@ const AppContext = createContext<AppContextType | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
-  const [darkMode, setDarkMode] = useState(false);
-  const [selectedFactory, setSelectedFactory] = useState<FactoryId | 'all'>('all');
+  const { resolvedMode, setMode } = useTheme();
+  const darkMode = resolvedMode === 'dark';
+  const [selectedFactory, setSelectedFactoryState] = useState<FactoryId | 'all'>('all');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<ServerNotification[]>([]);
 
-  const toggleDarkMode = () => {
-    setDarkMode(prev => {
-      const next = !prev;
-      document.documentElement.classList.toggle('dark', next);
-      return next;
-    });
+  // تم هر مجموعه زیرمجموعه (در صورت تعیین مدیر) با انتخاب آن مجموعه اعمال می‌شود
+  const setSelectedFactory = (factory: FactoryId | 'all') => {
+    setSelectedFactoryState(factory);
+    setThemeCompany(factory === 'all' ? null : factory);
   };
+
+  const toggleDarkMode = () => { void setMode(darkMode ? 'light' : 'dark'); };
 
   const toggleSidebar = () => setSidebarCollapsed(prev => !prev);
 
   const refreshNotifications = async () => {
     try {
+      if (!isAuthenticated) return;
       const res = await api.notifications();
       setNotifications(res.items);
     } catch {
@@ -57,13 +60,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     let alive = true;
     const load = () => {
+      // در تب پنهان درخواست تکراری ارسال نمی‌شود (بهینه‌سازی مصرف)
+      if (document.visibilityState === 'hidden') return;
       api.notifications()
         .then((res) => { if (alive) setNotifications(res.items); })
-        .catch(() => { /* بعداً */ });
+        .catch(() => { /* آفلاین یا بی‌دسترسی */ });
     };
     load();
-    const timer = window.setInterval(load, 30_000);
-    return () => { alive = false; window.clearInterval(timer); };
+    const timer = window.setInterval(load, 15_000);
+    const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', load);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', load);
+    };
   }, [isAuthenticated]);
 
   return (

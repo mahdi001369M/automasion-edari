@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 export function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isAuthenticated, loading } = useAuth();
+  const { login, isAuthenticated, mustChangePassword, loading } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,6 +19,11 @@ export function Login() {
         <Loader2 className="animate-spin ml-2" size={20} /> در حال بررسی نشست...
       </div>
     );
+  }
+
+  // اگر رمز اولیه هنوز تغییر نکرده، کاربر باید به صفحه تغییر رمز (مسیر محافظت‌شده) برود
+  if (mustChangePassword) {
+    return <Navigate to="/" replace />;
   }
 
   if (isAuthenticated) {
@@ -55,7 +60,7 @@ export function Login() {
           <p className="text-slate-400 mt-1">Smart Office - سامانه جامع اتوماسیون اداری</p>
         </div>
 
-        <div className="bg-white/10 backdrop-blur-xl rounded-3xl p-8 border border-white/20 shadow-2xl">
+        <div className="bg-[color:var(--gg-card)]/10 backdrop-blur-xl rounded-3xl p-8 border border-white/20 shadow-2xl">
           <h2 className="text-xl font-bold text-white mb-6 text-center">ورود به سامانه</h2>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -70,7 +75,7 @@ export function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="user@goldengroup.ir"
-                  className="w-full pr-10 pl-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50"
+                  className="w-full pr-10 pl-4 py-3 rounded-xl bg-[color:var(--gg-card)]/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50"
                 />
               </div>
             </div>
@@ -86,7 +91,7 @@ export function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pr-10 pl-10 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50"
+                  className="w-full pr-10 pl-10 py-3 rounded-xl bg-[color:var(--gg-card)]/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50"
                 />
                 <button
                   type="button"
@@ -130,7 +135,7 @@ export function Login() {
               <Shield size={14} /> ورود امن با رمز رمزنگاری‌شده و ثبت رویداد
             </p>
             <p className="mt-3 text-center">
-              حساب مدیر پیش‌فرض: <span dir="ltr" className="text-emerald-300">admin@goldengroup.ir</span>
+              حساب مدیر سامانه
             </p>
           </div>
         </div>

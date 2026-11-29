@@ -89,4 +89,9 @@ export const SCHEMA_STATEMENTS = [
     org_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL,
     PRIMARY KEY (org_id, key)
   )`,
+  // تنظیمات ظاهر هر کاربر به‌صورت مستقل ذخیره می‌شود (تم شخصی، حالت نمایش، تم‌های اختصاصی)
+  `CREATE TABLE IF NOT EXISTS user_prefs (
+    org_id TEXT NOT NULL, account_id TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL,
+    PRIMARY KEY (org_id, account_id)
+  )`,
 ];

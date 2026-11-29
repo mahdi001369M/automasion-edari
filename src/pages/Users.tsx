@@ -74,12 +74,12 @@ export function Users() {
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<AccountRow | null>(null);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const notify = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(''), 3600);
+  const notify = (msg: string, tone: 'ok' | 'error' = 'ok') => {
+    setToast({ text: msg, tone });
+    window.setTimeout(() => setToast(null), 3600);
   };
 
   const load = useCallback(async () => {
@@ -120,6 +120,15 @@ export function Users() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    // سیاست رمز: هیچ رمز پیش‌فرضی وجود ندارد؛ رمز اولیه الزامی و حداقل ۱۰ کاراکتر است
+    if (!editId && form.password.length < 10) {
+      notify('برای ساخت کاربر، تعیین رمز اولیه با حداقل ۱۰ کاراکتر الزامی است.', 'error');
+      return;
+    }
+    if (form.password && form.password.length < 10) {
+      notify('رمز عبور باید حداقل ۱۰ کاراکتر باشد.', 'error');
+      return;
+    }
     setBusy(true);
     try {
       const payload = {
@@ -136,7 +145,7 @@ export function Users() {
         notify('کاربر و سطح دسترسی ویرایش شد.');
       } else {
         await api.createAccount(payload);
-        notify(`کاربر «${form.name.trim()}» با نقش «${form.role}» ایجاد شد. رمز اولیه در صورت خالی بودن: Golden@1403`);
+        notify(`کاربر «${form.name.trim()}» با نقش «${form.role}» ایجاد شد.`);
       }
       setFormOpen(false);
       setEditId(null);
@@ -232,10 +241,10 @@ export function Users() {
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">حساب‌های واقعی سرور با نقش، مجوز و محدوده کارخانه (RBAC)</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => void load()} className="flex items-center gap-2 px-3 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300" title="به‌روزرسانی">
+          <button onClick={() => void load()} className="flex items-center gap-2 px-3 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-600 dark:text-slate-300" title="به‌روزرسانی">
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
-          <button onClick={exportUsers} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">
+          <button onClick={exportUsers} className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">
             <Download size={16} /> خروجی CSV
           </button>
           <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl shadow-lg text-sm font-medium hover:shadow-emerald-500/40">
@@ -244,7 +253,11 @@ export function Users() {
         </div>
       </div>
 
-      {toast && <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">{toast}</div>}
+      {toast && (
+        <div role={toast.tone === 'ok' ? 'status' : 'alert'} className={`rounded-xl border px-4 py-3 text-sm ${toast.tone === 'ok' ? 'border-brand-600/25 bg-brand-600/8 text-brand-800 dark:text-brand-300' : 'border-red-500/25 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300'}`}>
+          {toast.text}
+        </div>
+      )}
       {loadError && <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300">{loadError}</div>}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -259,13 +272,13 @@ export function Users() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-48">
               <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام، ایمیل یا نقش..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام، ایمیل یا نقش..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
             </div>
-            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
+            <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
               <option value="all">همه نقش‌ها</option>
               {roles.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
               <option value="all">همه وضعیت‌ها</option>
               <option value="active">فعال</option>
               <option value="inactive">غیرفعال</option>
@@ -409,10 +422,10 @@ export function Users() {
               </select>
             </Field>
           </div>
-          <Field label={editId ? 'رمز عبور جدید (خالی = بدون تغییر)' : 'رمز عبور اولیه (خالی = Golden@1403)'}>
+          <Field label={editId ? 'رمز عبور جدید (خالی = بدون تغییر)' : 'رمز عبور اولیه (الزامی، حداقل ۱۰ کاراکتر)'} required={!editId} hint={editId ? 'با تغییر رمز، نشست‌های قبلی این کاربر باطل می‌شوند.' : 'رمز را به‌صورت امن به کاربر تحویل دهید؛ تغییر رمز در اولین ورود اجباری است.'}>
             <div className="relative">
-              <KeyRound size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input type="text" dir="ltr" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={`${inputClass} pr-9`} minLength={8} placeholder="حداقل ۸ کاراکتر" />
+              <KeyRound size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-900/35" />
+              <input type="text" dir="ltr" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className={`${inputClass} pr-9`} minLength={10} required={!editId} placeholder="حداقل ۱۰ کاراکتر" autoComplete="new-password" />
             </div>
           </Field>
 

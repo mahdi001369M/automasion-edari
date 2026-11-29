@@ -1,4 +1,8 @@
 // لایه ارتباط با سرور: احراز هویت، داده‌ها، فایل، گردش کار و گزارش‌ها
+import type { OrgPolicy, ThemeState } from './theme';
+import type { AiModelOption } from './ai-models';
+// فهرست مدل‌ها در ai-models.ts نگهداری می‌شود تا worker و فرانت یک منبع داشته باشند
+export type { AiModelOption };
 export interface ApiUser {
   id: string;
   name: string;
@@ -135,7 +139,16 @@ export const api = {
     return request<{ items: AuditRow[] }>(`/audit?${qs.toString()}`);
   },
 
-  kpis: () => request<Kpis>('/kpis'),
+  kpis: (params: { from?: string; company?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set('from', params.from);
+    if (params.company && params.company !== 'all') qs.set('company', params.company);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<Kpis>(`/kpis${suffix}`);
+  },
+  askAi: (question: string, model?: string) =>
+    request<{ answer: string; model: string; scope: string; provider?: string }>('/ai/ask', { method: 'POST', body: { question, model } }),
+  aiStatus: () => request<AiStatus>('/ai/status'),
 
   nextSerial: (name = 'letters', year = '۱۴۰۳', width = 3) =>
     request<{ number: string; value: number }>('/serials/next', { method: 'POST', body: { name, year, width } }),
@@ -160,8 +173,11 @@ export const api = {
 
   backups: () => request<{ items: BackupRow[] }>('/backups'),
   createBackup: () => request<{ id: string; size: number }>('/backup', { method: 'POST' }),
-  restoreBackup: (id: string) =>
-    request<{ restored: number }>(`/backups/${encodeURIComponent(id)}/restore`, { method: 'POST', body: { confirm: 'RESTORE' } }),
+  restoreBackup: (id: string, confirmation = 'RESTORE') =>
+    request<{ restored: number }>(`/backups/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      body: { confirm: confirmation, acknowledgeDataLoss: true },
+    }),
   deleteBackup: (id: string) => request<{ ok: true }>(`/backups/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   backupDownloadUrl: (id: string) => `/api/backups/${encodeURIComponent(id)}/download`,
 
@@ -183,6 +199,13 @@ export const api = {
   outbox: () => request<{ items: OutboxRow[] }>('/outbox'),
   queueMessage: (payload: { channel: 'email' | 'sms'; recipient: string; subject: string; body: string }) =>
     request<{ id: string; status: string }>('/outbox', { method: 'POST', body: payload }),
+
+  preferences: () => request<{ state: ThemeState | null; policy: OrgPolicy }>('/preferences'),
+  savePreferences: (state: ThemeState) =>
+    request<{ ok: true; policy: OrgPolicy; notice?: string }>('/preferences', { method: 'PUT', body: { state } }),
+  orgPreferences: () => request<{ policy: OrgPolicy }>('/preferences/org'),
+  saveOrgPreferences: (policy: OrgPolicy) =>
+    request<{ ok: true; policy: OrgPolicy }>('/preferences/org', { method: 'PUT', body: { policy } }),
 
   settings: () => request<{ settings: Record<string, string> }>('/settings'),
   saveSettings: (settings: Record<string, string>) =>
@@ -259,6 +282,23 @@ export interface Kpis {
   lettersByStatus: { name: string; value: number }[];
   overdueList: { id: string; subject: string; step: string; dueAt: string; level: number; assignee: string | null }[];
   scheduledReports: string[];
+  lettersTrend?: { month: string; key: string; incoming: number; outgoing: number; internal: number; total: number }[];
+  tasksByStatus?: { name: string; value: number }[];
+  meetingsUpcoming?: { id: string; title: string; date: string; time: string; status: string }[];
+  contractsExpiring?: { id: string; number: string; counterparty: string; endDate: string; status: string }[];
+  recentActivity?: { id: number; account_name: string; action: string; collection: string | null; summary: string; created_at: string }[];
+  health?: {
+    db: string; responseMs: number; records: number; activeAccounts: number; activeSessions: number;
+    backups: number; lastBackupAt: string | null; storage: string; ai: string;
+    aiModel?: string; aiProvider?: string; checkedAt: string;
+  };
+}
+
+export interface AiStatus {
+  configured: boolean;
+  model: string;
+  models: AiModelOption[];
+  provider: string;
 }
 
 export interface SignatureRow {

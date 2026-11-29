@@ -39,7 +39,7 @@ export function Verify() {
           <p className="text-slate-400 text-sm mt-1">کد رهگیری درج‌شده روی سند را وارد کنید</p>
         </div>
 
-        <div className="bg-white/10 backdrop-blur-xl rounded-3xl p-6 border border-white/20 shadow-2xl space-y-4">
+        <div className="bg-[color:var(--gg-card)]/10 backdrop-blur-xl rounded-3xl p-6 border border-white/20 shadow-2xl space-y-4">
           <form
             onSubmit={(e) => { e.preventDefault(); void check(code); }}
             className="flex items-center gap-2"
@@ -52,7 +52,7 @@ export function Verify() {
                 placeholder="مثلاً Y3HK-ZLG8"
                 aria-label="کد رهگیری سند"
                 dir="ltr"
-                className="w-full pr-9 pl-3 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+                className="w-full pr-9 pl-3 py-3 rounded-xl bg-[color:var(--gg-card)]/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
               />
             </div>
             <button type="submit" disabled={loading} className="px-5 py-3 rounded-xl bg-emerald-600 text-white text-sm font-bold hover:bg-emerald-500 disabled:opacity-60">
@@ -78,7 +78,7 @@ export function Verify() {
                   ['زمان امضا', new Date(result.signedAt).toLocaleString('fa-IR')],
                   ['سازمان', result.organization],
                 ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl bg-white/5 border border-white/10 p-3">
+                  <div key={label} className="rounded-xl bg-[color:var(--gg-card)]/5 border border-white/10 p-3">
                     <p className="text-xs text-slate-400">{label}</p>
                     <p className="text-white mt-1 text-xs break-all">{value}</p>
                   </div>

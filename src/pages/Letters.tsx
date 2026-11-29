@@ -327,7 +327,7 @@ export function Letters() {
               placeholder="جستجو در موضوع، شماره، فرستنده..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pr-9 pl-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              className="w-full pr-9 pl-4 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -338,7 +338,7 @@ export function Letters() {
                 className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                   filter === f
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    : 'bg-[color:var(--gg-card)] dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
                 {f === 'all' ? 'همه' : f === 'pending' ? 'در انتظار' : f === 'in-review' ? 'در بررسی' : f === 'approved' ? 'تأیید شده' : 'پیش‌نویس'}
@@ -350,7 +350,7 @@ export function Letters() {
             className={`p-2.5 rounded-xl border transition-colors ${
               showFilters
                 ? 'bg-emerald-100 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400'
-                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+                : 'bg-[color:var(--gg-card)] dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
             title="فیلترهای بیشتر"
           >
@@ -359,7 +359,7 @@ export function Letters() {
         </div>
 
         {showFilters && (
-          <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+          <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
             <span className="text-xs text-slate-500 dark:text-slate-400 ml-1">اولویت:</span>
             {['all', 'urgent', 'high', 'medium', 'low'].map((p) => (
               <button

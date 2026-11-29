@@ -131,8 +131,8 @@ export function HR() {
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">مدیریت کارکنان، ساختار سازمانی، مرخصی و مأموریت</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={exportEmployees} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50"><Download size={16} /> CSV</button>
-          <button onClick={printEmployees} className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50">چاپ لیست</button>
+          <button onClick={exportEmployees} className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50"><Download size={16} /> CSV</button>
+          <button onClick={printEmployees} className="flex items-center gap-2 px-4 py-2.5 bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50">چاپ لیست</button>
           <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-l from-emerald-600 to-emerald-500 text-white rounded-xl shadow-lg text-sm font-medium">
             <UserPlus size={18} /> افزودن کارمند
           </button>
@@ -151,9 +151,9 @@ export function HR() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-48 max-w-md">
           <Search size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام، کد پرسنلی، سمت..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی نام، کد پرسنلی، سمت..." className="w-full pr-9 pl-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
-        <select value={factoryFilter} onChange={(e) => setFactoryFilter(e.target.value)} className="px-3 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
+        <select value={factoryFilter} onChange={(e) => setFactoryFilter(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[color:var(--gg-card)] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm dark:text-slate-200">
           <option value="all">همه مجموعه‌ها</option>
           {factories.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
