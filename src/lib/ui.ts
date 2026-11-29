@@ -1,0 +1,206 @@
+import { useEffect, useRef, useState } from 'react';
+import { api, isNetworkError } from './api';
+
+function readLocal<T>(key: string, initial: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw) as T;
+  } catch {
+    /* ignore */
+  }
+  return initial;
+}
+
+function pendingKey(key: string) {
+  return `gg_pending_${key}`;
+}
+
+function savePending<T>(key: string, value: T) {
+  try { localStorage.setItem(pendingKey(key), JSON.stringify(value)); } catch { /* ignore */ }
+}
+
+function clearPending(key: string) {
+  try { localStorage.removeItem(pendingKey(key)); } catch { /* ignore */ }
+}
+
+function reportSyncError(message: string) {
+  window.dispatchEvent(new CustomEvent('gg-sync-error', { detail: message }));
+}
+
+/**
+ * state که هم در localStorage (برای نمایش سریع و کار آفلاین) و هم در پایگاه‌داده
+ * مرکزی سرور ذخیره می‌شود؛ همه کاربران داده مشترک می‌بینند.
+ */
+export function usePersistedState<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => readLocal(key, initial));
+  const [ready, setReady] = useState(false);
+  const valueRef = useRef(value);
+  const lastSynced = useRef<string>('');
+  const hadServerData = useRef(false);
+  valueRef.current = value;
+
+  useEffect(() => {
+    let alive = true;
+    setReady(false);
+    api.getCollection<T>(key)
+      .then((res) => {
+        if (!alive) return;
+        hadServerData.current = true;
+        if (res.initialized) {
+          lastSynced.current = JSON.stringify(res.items);
+          setValue(res.items as unknown as T);
+          setReady(true);
+          return;
+        }
+        // نخستین بار: داده‌های اولیه صفحه به سرور منتقل می‌شود
+        // فقط اگر مرورگر قبلاً داده داشته باشد یا داده اولیه غیرخالی باشد، seed فرستاده می‌شود
+        // (با مرورگر خالی، مجموعه‌های خالی ذخیره نمی‌شوند)
+        const hadLocalData = (() => { try { return localStorage.getItem(key) !== null; } catch { return false; } })();
+        const seed = (Array.isArray(valueRef.current) ? valueRef.current : initial) as T;
+        lastSynced.current = JSON.stringify(seed);
+        setValue(seed);
+        setReady(true);
+        const seedable = Array.isArray(seed) && seed.length > 0 &&
+          (hadLocalData || (Array.isArray(initial) && (initial as unknown[]).length > 0));
+        if (seedable) {
+          api.putCollection(key, seed as { id?: string }[]).then((push) => {
+            if (alive) lastSynced.current = JSON.stringify(push.items);
+          }).catch(() => { /* آفلاین */ });
+        }
+      })
+      .catch((error: unknown) => {
+        if (!alive) return;
+        setReady(true);
+        if (isNetworkError(error)) {
+          const pending = readLocal<T | null>(pendingKey(key), null);
+          if (pending) setValue(pending);
+        }
+      });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+    if (!ready || !hadServerData.current) return;
+    const payload = JSON.stringify(value);
+    if (payload === lastSynced.current) return;
+
+    const timer = window.setTimeout(() => {
+      api.putCollection(key, value as { id?: string }[])
+        .then((res) => { lastSynced.current = JSON.stringify(res.items); clearPending(key); })
+        .catch((error: unknown) => {
+          savePending(key, value);
+          if (!isNetworkError(error) && error instanceof Error) reportSyncError(error.message);
+        });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [key, value, ready]);
+
+  // تلاش دوباره برای ارسال تغییرات ذخیره‌نشده هنگام بازگشت اتصال
+  useEffect(() => {
+    const flush = () => {
+      const pending = readLocal<T | null>(pendingKey(key), null);
+      if (!pending) return;
+      api.putCollection(key, pending as { id?: string }[])
+        .then((res) => { lastSynced.current = JSON.stringify(res.items); clearPending(key); })
+        .catch(() => { /* بعداً */ });
+    };
+    window.addEventListener('online', flush);
+    const interval = window.setInterval(flush, 60_000);
+    return () => { window.removeEventListener('online', flush); window.clearInterval(interval); };
+  }, [key]);
+
+  return [value, setValue] as const;
+}
+
+export const faNum = (n: number | string) =>
+  String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+
+export const todayFa = () => new Date().toLocaleDateString('fa-IR');
+
+export const faToEn = (s: string) => s.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
+/** شماره بعدی نامه بر اساس بیشترین شماره موجود (ارقام فارسی هم پشتیبانی می‌شود) */
+export function nextLetterNumber(numbers: string[]) {
+  const max = numbers.reduce((m, n) => {
+    const part = faToEn(n).split('/')[1]?.replace(/[^\d]/g, '') ?? '0';
+    return Math.max(m, Number(part) || 0);
+  }, 0);
+  return `۱۴۰۳/${faNum(String(max + 1).padStart(3, '0'))}`;
+}
+
+export function downloadFile(filename: string, content: string, type = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function exportCsv(filename: string, headers: string[], rows: (string | number)[][]) {
+  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n');
+  downloadFile(filename.endsWith('.csv') ? filename : `${filename}.csv`, csv, 'text/csv;charset=utf-8');
+}
+
+/** چاپ واقعی یک سند HTML مستقل (بدون تغییر صفحه جاری) */
+export function printHtml(title: string, bodyHtml: string) {
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(iframe);
+
+  const win = iframe.contentWindow;
+  const doc = win?.document;
+  if (!win || !doc) {
+    iframe.remove();
+    return;
+  }
+
+  doc.open();
+  doc.write(`<!doctype html>
+<html dir="rtl" lang="fa">
+<head>
+<meta charset="utf-8" />
+<title>${title}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Tahoma, 'Vazirmatn', sans-serif; color: #1e293b; margin: 0; padding: 24px 28px; font-size: 11pt; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #059669; padding-bottom: 12px; margin-bottom: 18px; }
+  .brand { font-size: 14pt; font-weight: bold; color: #047857; }
+  .sub { font-size: 9pt; color: #64748b; margin-top: 4px; }
+  h1 { font-size: 13pt; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #e2e8f0; padding: 7px 10px; text-align: right; font-size: 9.5pt; }
+  th { background: #f8fafc; color: #475569; font-weight: 600; }
+  .foot { margin-top: 26px; border-top: 1px dashed #cbd5e1; padding-top: 8px; font-size: 8pt; color: #94a3b8; text-align: center; }
+  .verify { margin-top: 18px; border: 1px dashed #059669; border-radius: 8px; padding: 10px 14px; font-size: 9pt; color: #065f46; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <div class="brand">گروه صنعتی GOLDEN GROUP</div>
+      <div class="sub">سامانه جامع اتوماسیون اداری</div>
+    </div>
+    <div class="sub">تاریخ چاپ: ${todayFa()}</div>
+  </div>
+  ${bodyHtml}
+  <div class="foot">این سند از سامانه اتوماسیون اداری GOLDEN GROUP چاپ شده است.</div>
+</body>
+</html>`);
+  doc.close();
+
+  const cleanup = () => window.setTimeout(() => iframe.remove(), 1000);
+  win.onafterprint = cleanup;
+  window.setTimeout(() => {
+    win.focus();
+    win.print();
+    cleanup();
+  }, 150);
+}

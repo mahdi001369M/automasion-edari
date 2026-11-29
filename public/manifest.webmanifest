@@ -1,0 +1,16 @@
+{
+  "name": "سامانه جامع اتوماسیون اداری GOLDEN GROUP",
+  "short_name": "گلدن آفیس",
+  "description": "اتوماسیون اداری، نامه‌ها، کارتابل، اسناد و گردش کار گروه صنعتی گلدن گروپ",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#059669",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

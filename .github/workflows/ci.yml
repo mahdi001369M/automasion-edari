@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: آزمون منطق سرور
+        run: npm test
+      - name: بررسی نوع‌ها و ساخت
+        run: npm run build
+      - name: بسته‌بندی ورکر
+        run: npm run worker:build
