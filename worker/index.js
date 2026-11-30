@@ -268,28 +268,54 @@ async function ensureSchema(env) {
 
 let bootstrapApplied = false;
 
+const ADMIN_EMAIL = 'admin@goldengroup.ir';
+
 /**
- * اعمال رمز اولیهٔ مدیرعامل از متغیر امن BOOTSTRAP_ADMIN_PASSWORD.
- * این کار فقط یک‌بار برای هر پایگاه‌داده انجام می‌شود (پرچم bootstrap_admin_applied در meta)
- * تا وجود متغیر در محیط به بازنشانی مکرر رمز تبدیل نشود.
+ * اثر انگشت رمز متغیر امن؛ پرچم bootstrap_admin_applied همین اثر انگشت را نگه می‌دارد
+ * تا «رمز جدید در فایل» از «همان رمز قبلی» قابل تفکیک باشد.
+ */
+const bootstrapFingerprint = (password) => sha256(`bootstrap-admin:${password}`);
+
+/**
+ * حالت پرچم: secret:<اثر انگشت> یا manual:<اثر انگشت متغیر امن در آن لحظه>:<زمان>.
+ * مقدار قدیمی (فقط زمان) حالت legacy است و اثر انگشت ندارد.
+ */
+const bootstrapState = (value) => {
+  const text = String(value || '');
+  if (text.startsWith('secret:')) return { kind: 'secret', fingerprint: text.slice(7) };
+  if (text.startsWith('manual:')) return { kind: 'manual', fingerprint: text.slice(7).split(':')[0] || '' };
+  return { kind: text ? 'legacy' : 'empty', fingerprint: '' };
+};
+
+/**
+ * اعمال رمز مدیرعامل از متغیر امن BOOTSTRAP_ADMIN_PASSWORD.
+ *
+ * قواعد ضد قفل:
+ * - پرچم فقط پس از UPDATE واقعیِ موفق و تأییدشده ثبت می‌شود؛ اگر حساب پیدا نشد یا آپدیت
+ *   انجام نشد، پرچمی نوشته نمی‌شود و درخواست بعدی دوباره تلاش می‌کند.
+ * - اگر اثر انگشت متغیر امن با پرچم یکی باشد کاری انجام نمی‌شود (نه بازنشانی مکرر).
+ * - اگر مدیر رمز را از داخل سامانه عوض کند، پرچم manual می‌شود و همان متغیر امن دیگر رمز را
+ *   برنمی‌گرداند؛ فقط تغییر مقدار متغیر امن (چرخش رمز) دوباره اعمال می‌شود.
  */
 async function applyBootstrapAdminPassword(env) {
   if (bootstrapApplied) return;
   bootstrapApplied = true;
   const password = String(env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
   if (!password || weakPassword(password)) return;
-  const done = await env.DB.prepare(`SELECT value FROM meta WHERE key = 'bootstrap_admin_applied'`).first();
-  if (done) return;
+  const fingerprint = await bootstrapFingerprint(password);
+  const flag = await env.DB.prepare(`SELECT value FROM meta WHERE key = 'bootstrap_admin_applied'`).first();
+  if (bootstrapState(flag?.value).fingerprint === fingerprint) return;
   const admin = await env.DB.prepare('SELECT id FROM accounts WHERE org_id = ? AND email = ?')
-    .bind(ORG_ID, 'admin@goldengroup.ir').first();
-  if (admin) {
-    await env.DB.prepare('UPDATE accounts SET password_hash = ?, must_change = 0, updated_at = ? WHERE id = ?')
-      .bind(await hashPassword(password), nowIso(), admin.id).run();
-    await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(admin.id).run();
-    console.log('[bootstrap] رمز اولیهٔ مدیر از متغیر امن اعمال شد.');
-  }
+    .bind(ORG_ID, ADMIN_EMAIL).first();
+  if (!admin) return;
+  const applied = await env.DB.prepare(
+    'UPDATE accounts SET password_hash = ?, must_change = 0, updated_at = ? WHERE id = ? AND org_id = ?',
+  ).bind(await hashPassword(password), nowIso(), admin.id, ORG_ID).run();
+  if (!applied?.meta?.changes) return;
+  await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(admin.id).run();
   await env.DB.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('bootstrap_admin_applied', ?)`)
-    .bind(nowIso()).run();
+    .bind(`secret:${fingerprint}`).run();
+  console.log('[bootstrap] رمز مدیر از متغیر امن اعمال و ثبت شد.');
 }
 
 let legacyRotated = false;
@@ -646,6 +672,14 @@ async function handleApi(request, env, url) {
     if (!(await verifyPassword(current, row?.password_hash))) return fail('رمز فعلی صحیح نیست.', 400);
     await env.DB.prepare('UPDATE accounts SET password_hash = ?, must_change = 0, updated_at = ? WHERE id = ?')
       .bind(await hashPassword(next), nowIso(), account.id).run();
+    // اگر مدیرعامل رمز خودش را عوض کند، بوت‌استرپ باید کنار برود تا رمز انتخابی مدیر
+    // در درخواست بعدی به رمز متغیر امن برنگردد (فقط تغییر مقدار متغیر امن دوباره اعمال می‌شود).
+    if (normalizeEmail(account.email) === ADMIN_EMAIL) {
+      const envPassword = String(env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
+      const envFingerprint = envPassword ? await bootstrapFingerprint(envPassword) : '';
+      await env.DB.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('bootstrap_admin_applied', ?)`)
+        .bind(`manual:${envFingerprint}:${nowIso()}`).run();
+    }
     // سیاست امنیتی: پس از تغییر رمز، همه نشست‌های قبلی (روی دستگاه‌های دیگر) باطل می‌شوند
     await env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND token != ?')
       .bind(account.id, session.token).run();
