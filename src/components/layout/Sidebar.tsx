@@ -8,8 +8,10 @@ import {
   FileSignature, ShoppingCart, Package, Headphones, FolderOpen,
   Bell, Search, Brain, Shield, BarChart3, Settings, Workflow,
   Database, Server, ChevronLeft, ChevronRight, Building2,
-  LogOut, ClipboardList, Activity, Plug, ShieldCheck, X, Palette
+  LogOut, ClipboardList, Activity, Plug, ShieldCheck, X, Palette,
+  Crown, Network, Map, LayoutGrid
 } from 'lucide-react';
+import { enterpriseModules } from '../../data/enterpriseModules';
 
 type MenuItem = { path: string; label: string; icon: typeof Mail; requires?: string };
 
@@ -20,6 +22,20 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
       { path: '/', label: 'داشبورد مرکزی', icon: LayoutDashboard },
       { path: '/dashboard/factory', label: 'داشبورد کارخانه', icon: Building2 },
       { path: '/cartable', label: 'کارتابل من', icon: ClipboardList },
+    ],
+  },
+  {
+    title: 'هلدینگ',
+    items: [
+      { path: '/dashboard/ceo', label: 'داشبورد مدیرعامل', icon: Crown },
+      { path: '/org', label: 'ساختار سازمانی', icon: Network },
+      { path: '/roadmap', label: 'نقشه راه و وضعیت', icon: Map },
+    ],
+  },
+  {
+    title: 'ماژول‌های سازمانی',
+    items: [
+      ...enterpriseModules.map((module) => ({ path: module.path, label: module.title, icon: module.icon })),
     ],
   },
   {
@@ -46,6 +62,7 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
     title: 'هوشمند',
     items: [
       { path: '/workflows', label: 'گردش کار', icon: Workflow },
+      { path: '/ai/hub', label: 'مرکز هوش مصنوعی', icon: LayoutGrid },
       { path: '/ai', label: 'دستیار هوش مصنوعی', icon: Brain },
       { path: '/forms', label: 'فرم‌ساز', icon: FileText },
       { path: '/reports', label: 'گزارش‌گیری', icon: BarChart3 },

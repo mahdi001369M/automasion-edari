@@ -33,6 +33,12 @@ import { Analytics } from './pages/Analytics';
 import { Integrations } from './pages/Integrations';
 import { Verify } from './pages/Verify';
 import { Appearance } from './pages/Appearance';
+import { CEODashboard } from './pages/CEODashboard';
+import { AICenter } from './pages/AICenter';
+import { OrgStructure } from './pages/OrgStructure';
+import { Roadmap } from './pages/Roadmap';
+import { EnterpriseModulePage } from './pages/EnterpriseModule';
+import { enterpriseModules } from './data/enterpriseModules';
 
 export default function App() {
   return (
@@ -48,6 +54,13 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/dashboard/factory" element={<FactoryDashboard />} />
+                <Route path="/dashboard/ceo" element={<CEODashboard />} />
+                <Route path="/org" element={<OrgStructure />} />
+                <Route path="/roadmap" element={<Roadmap />} />
+                <Route path="/ai/hub" element={<AICenter />} />
+                {enterpriseModules.map((module) => (
+                  <Route key={module.id} path={module.path} element={<EnterpriseModulePage moduleId={module.id} />} />
+                ))}
                 <Route path="/letters" element={<Letters />} />
                 <Route path="/secretariat" element={<Secretariat />} />
                 <Route path="/documents" element={<Documents />} />
