@@ -262,7 +262,34 @@ async function ensureSchema(env) {
   // مهاجرت امنیتی: هر حسابی که هنوز با رمز پیش‌فرض قدیمی کار می‌کند،
   // با رمز تصادفی جدید بازنشانی و نشست‌هایش باطل می‌شود.
   await rotateLegacyPasswords(env);
+  await applyBootstrapAdminPassword(env);
   schemaReady = true;
+}
+
+let bootstrapApplied = false;
+
+/**
+ * اعمال رمز اولیهٔ مدیرعامل از متغیر امن BOOTSTRAP_ADMIN_PASSWORD.
+ * این کار فقط یک‌بار برای هر پایگاه‌داده انجام می‌شود (پرچم bootstrap_admin_applied در meta)
+ * تا وجود متغیر در محیط به بازنشانی مکرر رمز تبدیل نشود.
+ */
+async function applyBootstrapAdminPassword(env) {
+  if (bootstrapApplied) return;
+  bootstrapApplied = true;
+  const password = String(env.BOOTSTRAP_ADMIN_PASSWORD || '').trim();
+  if (!password || weakPassword(password)) return;
+  const done = await env.DB.prepare(`SELECT value FROM meta WHERE key = 'bootstrap_admin_applied'`).first();
+  if (done) return;
+  const admin = await env.DB.prepare('SELECT id FROM accounts WHERE org_id = ? AND email = ?')
+    .bind(ORG_ID, 'admin@goldengroup.ir').first();
+  if (admin) {
+    await env.DB.prepare('UPDATE accounts SET password_hash = ?, must_change = 0, updated_at = ? WHERE id = ?')
+      .bind(await hashPassword(password), nowIso(), admin.id).run();
+    await env.DB.prepare('DELETE FROM sessions WHERE account_id = ?').bind(admin.id).run();
+    console.log('[bootstrap] رمز اولیهٔ مدیر از متغیر امن اعمال شد.');
+  }
+  await env.DB.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('bootstrap_admin_applied', ?)`)
+    .bind(nowIso()).run();
 }
 
 let legacyRotated = false;

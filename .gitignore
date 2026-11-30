@@ -25,3 +25,7 @@ dist-ssr
 
 .wrangler/
 worker-dist/
+
+# رمز اولیهٔ مدیر (فایل خصوصی، هرگز کامیت نشود)
+secrets/
+.bootstrap*
