@@ -78,7 +78,7 @@ export function Login() {
             alt="لوگوی گروه طلایی و بامزه — زنجیره یکپارچه کشاورزی و صنایع غذایی"
             width={1536}
             height={1024}
-            className="mx-auto mb-4 w-56 rounded-2xl bg-white p-2 shadow-2xl sm:w-64"
+            className="mx-auto mb-4 w-60 drop-shadow-[0_12px_32px_rgba(0,0,0,0.55)] sm:w-72"
           />
           <h1 className="text-2xl font-bold text-white">GOLDEN GROUP</h1>
           <p className="text-slate-400 mt-1">Smart Office - سامانه جامع اتوماسیون اداری</p>
