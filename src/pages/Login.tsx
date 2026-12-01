@@ -74,7 +74,7 @@ export function Login() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <img
-            src="/brand/logo.webp"
+            src="/brand/logo-login.webp"
             alt="لوگوی گروه طلایی و بامزه — زنجیره یکپارچه کشاورزی و صنایع غذایی"
             width={1536}
             height={1024}
