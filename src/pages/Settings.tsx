@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, EmptyState } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Drawer, Field, inputClass, primaryButtonClass, secondaryButtonClass } from '../components/ui/Modal';
 import { usePersistedState, faNum } from '../lib/ui';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate } from 'react-router-dom';
+import { api } from '../lib/api';
 import { PRESET_THEMES } from '../lib/theme';
 import {
   Settings as SettingsIcon, Building2, Palette, Bell, Database, Shield, Globe, Clock, Pencil, Search, Settings2,
@@ -143,6 +144,32 @@ export function Settings() {
   ]);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [query, setQuery] = useState('');
+
+  // MFA management state
+  const [mfaEnabled, setMfaEnabled] = useState<boolean | null>(null);
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaUri, setMfaUri] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaBackupCodes, setMfaBackupCodes] = useState<string[]>([]);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaDisableCode, setMfaDisableCode] = useState('');
+
+  const loadMfaStatus = async () => {
+    try {
+      const res = await api.mfaStatus();
+      setMfaEnabled(res.enabled);
+    } catch {
+      setMfaEnabled(false);
+    }
+  };
+
+  // load on mount
+  useEffect(() => {
+    if (mfaEnabled === null) {
+      void loadMfaStatus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const notify = (text: string, tone: 'ok' | 'error' = 'ok') => {
     setToast({ text, tone });
@@ -286,6 +313,109 @@ export function Settings() {
           </div>
         )}
       </div>
+
+      <Card title="احراز هویت دومرحله‌ای (MFA)" subtitle="امنیت ورود با کد TOTP و کدهای پشتیبان">
+        <div className="space-y-3">
+          {mfaEnabled === null && (
+            <p className="text-xs text-brand-900/55 dark:text-brand-300">در حال بررسی وضعیت...</p>
+          )}
+          {mfaEnabled === true && (
+            <div className="space-y-3">
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">MFA فعال است</p>
+              {mfaBackupCodes.length > 0 && (
+                <div className="rounded-xl bg-brand-900/4 p-3 dark:bg-brand-300/8">
+                  <p className="text-[11px] font-semibold mb-2">کدهای پشتیبان (فقط یک‌بار نمایش داده می‌شوند):</p>
+                  <div className="grid grid-cols-2 gap-1 text-xs font-mono">
+                    {mfaBackupCodes.map((c) => <span key={c} className="rounded bg-[color:var(--gg-card)] px-2 py-1">{c}</span>)}
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={mfaDisableCode}
+                  onChange={(e) => setMfaDisableCode(e.target.value)}
+                  placeholder="کد TOTP یا پشتیبان"
+                  className={inputClass}
+                />
+                <button
+                  onClick={async () => {
+                    if (!mfaDisableCode.trim()) { notify('کد را وارد کنید', 'error'); return; }
+                    setMfaBusy(true);
+                    try {
+                      await api.mfaDisable(mfaDisableCode.trim());
+                      setMfaEnabled(false);
+                      setMfaDisableCode('');
+                      notify('MFA غیرفعال شد');
+                    } catch (e) {
+                      notify(e instanceof Error ? e.message : 'خطا', 'error');
+                    } finally { setMfaBusy(false); }
+                  }}
+                  disabled={mfaBusy}
+                  className={secondaryButtonClass}
+                >غیرفعال‌سازی</button>
+              </div>
+            </div>
+          )}
+          {mfaEnabled === false && (
+            <div className="space-y-3">
+              <p className="text-xs text-brand-900/55 dark:text-brand-300">MFA فعال نیست</p>
+              {!mfaSecret && (
+                <button
+                  onClick={async () => {
+                    setMfaBusy(true);
+                    try {
+                      const res = await api.mfaSetup();
+                      setMfaSecret(res.secret);
+                      setMfaUri(res.uri);
+                    } catch (e) {
+                      notify(e instanceof Error ? e.message : 'خطا', 'error');
+                    } finally { setMfaBusy(false); }
+                  }}
+                  disabled={mfaBusy}
+                  className={primaryButtonClass}
+                >شروع فعال‌سازی MFA</button>
+              )}
+              {mfaSecret && (
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-brand-900/4 p-3 dark:bg-brand-300/8">
+                    <p className="text-[11px] font-semibold mb-1">Secret (برای اپ احراز):</p>
+                    <code className="text-xs break-all">{mfaSecret}</code>
+                    <p className="text-[11px] text-brand-900/55 dark:text-brand-300 mt-2 break-all">URI: {mfaUri}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={mfaCode}
+                      onChange={(e) => setMfaCode(e.target.value)}
+                      placeholder="کد ۶ رقمی"
+                      className={inputClass}
+                    />
+                    <button
+                      onClick={async () => {
+                        if (!mfaCode.trim()) { notify('کد را وارد کنید', 'error'); return; }
+                        setMfaBusy(true);
+                        try {
+                          const res = await api.mfaEnable(mfaCode.trim());
+                          setMfaEnabled(true);
+                          setMfaBackupCodes(res.backupCodes || []);
+                          setMfaSecret('');
+                          setMfaCode('');
+                          notify('MFA فعال شد');
+                        } catch (e) {
+                          notify(e instanceof Error ? e.message : 'خطا', 'error');
+                        } finally { setMfaBusy(false); }
+                      }}
+                      disabled={mfaBusy}
+                      className={primaryButtonClass}
+                    >تأیید و فعال‌سازی</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </Card>
 
       <Card title="مشخصات کارخانه‌ها" subtitle={`${faNum(filteredFactories.length)} از ${faNum(factoryList.length)} کارخانه — نام، تعداد کارکنان و نشان`}>
         <div className="space-y-2">

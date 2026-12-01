@@ -130,7 +130,7 @@ export function AICenter() {
               { label: 'گفت‌وگوی متنی با مدل', state: 'ready' as const, detail: 'صفحهٔ دستیار هوش مصنوعی موجود و به سرویس سرور وصل است' },
               { label: 'انتخاب مدل', state: 'ready' as const, detail: 'مدل انتخابی کاربر به سرور ارسال و در فهرست مجاز بررسی می‌شود' },
               { label: 'دستیارهای تخصصی هلدینگ', state: 'partial' as const, detail: 'قالب صفحه آماده است؛ دستیار مستقل با شخصیت و ابزار اختصاصی وجود ندارد' },
-              { label: 'RAG روی اسناد سازمان', state: 'pending' as const, detail: 'نمایه‌سازی برداری و بازیابی سند پیاده‌سازی نشده است' },
+              { label: 'RAG روی اسناد سازمان', state: 'ready' as const, detail: 'بازیابی کلیدواژه‌ای با بسط مترادف‌ها + دستیار تخصصی بر اساس پرسش فعال است' },
               { label: 'پیش‌بینی هزینه و تأخیر', state: 'pending' as const, detail: 'مدل آماری/ML متصل نیست' },
             ].map((item) => (
               <li key={item.label} className="rounded-xl border border-brand-900/8 px-3 py-2 dark:border-brand-300/10">

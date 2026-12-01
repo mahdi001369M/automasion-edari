@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, CheckCircle2, ChevronDown, Clock, Download, Info, Plus, Printer,
@@ -9,6 +9,16 @@ import { Badge, DemoBadge } from '../components/ui/Badge';
 import { Button, IconButton } from '../components/ui/Button';
 import { Field, inputClass, Modal, primaryButtonClass, secondaryButtonClass, selectClass } from '../components/ui/Modal';
 import { exportCsv, faNum, printHtml, todayFa, usePersistedState } from '../lib/ui';
+import { api } from '../lib/api';
+
+const SUBJECT_PREFERRED_KEYS = ['code', 'name', 'title', 'subject', 'item', 'sku', 'number', 'asset', 'id'];
+function pickSubjectKey(columns: { key: string; type?: string }[]): string {
+  for (const key of SUBJECT_PREFERRED_KEYS) {
+    if (columns.some((c) => c.key === key)) return key;
+  }
+  const nonStatus = columns.find((c) => c.type !== 'status');
+  return (nonStatus ?? columns[0])?.key ?? 'id';
+}
 import { enterpriseModuleById, type EnterpriseRecord, type ImplItem, type ImplState } from '../data/enterpriseModules';
 
 const stateMeta: Record<ImplState, { label: string; tone: string }> = {
@@ -37,6 +47,8 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
   const [deleteTarget, setDeleteTarget] = useState<EnterpriseRecord | null>(null);
   const [toast, setToast] = useState('');
   const [showImpl, setShowImpl] = useState(true);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [instances, setInstances] = useState<Record<string, string>>({});
   const statusOptions = config?.statusOptions ?? [];
   const tones = useMemo(
     () => Object.fromEntries(statusOptions.map((option) => [option.value, option.tone])),
@@ -44,16 +56,48 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
     [config?.statusOptions],
   );
 
-  if (!config) {
-    return <EmptyState title="ماژول یافت نشد" description="شناسهٔ این ماژول در رجیستری وجود ندارد." />;
-  }
-
-  const statusKey = config.statusKey ?? 'status';
-  const statusLabel = (value: string) => config.statusOptions.find((option) => option.value === value)?.label ?? value;
+  const statusKey = config?.statusKey ?? 'status';
 
   const notify = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(''), 3200);
+  };
+
+  const refreshInstances = () => {
+    api.instances().then((res) => {
+      const map: Record<string, string> = {};
+      for (const inst of res.items || []) map[inst.id] = inst.status;
+      setInstances(map);
+    }).catch(() => { /* offline: keep last */ });
+  };
+
+  useEffect(() => { refreshInstances(); }, []);
+
+  if (!config) {
+    return <EmptyState title="ماژول یافت نشد" description="شناسهٔ این ماژول در رجیستری وجود ندارد." />;
+  }
+
+  const statusLabel = (value: string) => config.statusOptions.find((option) => option.value === value)?.label ?? value;
+
+  const submitForApproval = async (record: EnterpriseRecord) => {
+    if (!config) return;
+    if (!config.steps || config.steps.length === 0) {
+      notify('این ماژول گردش کار تعریف‌شده ندارد.');
+      return;
+    }
+    setSubmittingId(record.id);
+    try {
+      const subjectKey = pickSubjectKey(config.columns);
+      const res = await api.startApproval(config.collection, record.id, String(record[subjectKey] ?? record.id), config.steps, { modulePath: config.path });
+      const updated = { ...record, workflowInstanceId: res.instanceId, approvalStatus: 'running' };
+      setRows((prev) => prev.map((r) => (r.id === record.id ? updated : r)));
+      refreshInstances();
+      notify('رکورد برای تأیید ارسال شد و در کارتابل قرار گرفت.');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'خطا در ارسال برای تأیید.');
+    } finally {
+      setSubmittingId(null);
+    }
   };
 
   const filtered = rows.filter((row) => {
@@ -179,7 +223,7 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
             </ul>
             {config.steps?.length ? (
               <div className="mt-4">
-                <p className="mb-2 text-[11px] font-bold text-brand-900/60 dark:text-brand-300">گردش کار تعریف‌شده (نمایشی؛ به موتور گردش کار متصل نیست)</p>
+                <p className="mb-2 text-[11px] font-bold text-brand-900/60 dark:text-brand-300">گردش کار تعریف‌شده (با دکمهٔ تأیید به موتور گردش کار متصل می‌شود)</p>
                 <ol className="flex flex-wrap items-center gap-1.5">
                   {config.steps.map((step, index) => (
                     <li key={step} className="flex items-center gap-1.5">
@@ -261,7 +305,14 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
                     {config.columns.map((column) => (
                       <td key={column.key} className="px-4 py-2.5 text-brand-900 dark:text-cream-100">
                         {column.key === statusKey || column.type === 'status' ? (
-                          <Badge variant={statusTone(tones, String(row[column.key] ?? ''))} dot>{statusLabel(String(row[column.key] ?? ''))}</Badge>
+                          <div className="flex flex-col gap-1">
+                            <Badge variant={statusTone(tones, String(row[column.key] ?? ''))} dot>{statusLabel(String(row[column.key] ?? ''))}</Badge>
+                            {row.workflowInstanceId ? (
+                              <Badge variant={instances[row.workflowInstanceId] === 'completed' ? 'emerald' : instances[row.workflowInstanceId] === 'rejected' ? 'red' : 'blue'}>
+                                {instances[row.workflowInstanceId] === 'completed' ? 'تأیید شد' : instances[row.workflowInstanceId] === 'rejected' ? 'رد شد' : 'در جریان تأیید'}
+                              </Badge>
+                            ) : null}
+                          </div>
                         ) : column.type === 'cost' ? (
                           <span className="tabular whitespace-nowrap">{new Intl.NumberFormat('fa-IR').format(Number(row[column.key]) || 0)}</span>
                         ) : (
@@ -273,6 +324,11 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
                     ))}
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-1.5">
+                        {!row.workflowInstanceId && config.steps && config.steps.length > 0 && (
+                          <Button variant="secondary" size="sm" onClick={() => submitForApproval(row)} disabled={submittingId === row.id}>
+                            {submittingId === row.id ? '...' : 'تأیید'}
+                          </Button>
+                        )}
                         <select
                           value={String(row[statusKey] ?? '')}
                           onChange={(event) => changeStatus(row.id, event.target.value)}

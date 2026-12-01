@@ -32,12 +32,12 @@ const architecture: { title: string; icon: typeof Server; state: State; detail: 
   { title: 'سرور مرکزی', icon: Server, state: 'ready', detail: 'Worker + D1 + R2 روی همان محیط انتشار سامانه' },
   { title: 'Edge Server برای کارخانه‌ها', icon: Cloud, state: 'pending', detail: 'سرویس لبهٔ مستقل و کش محلی پیاده‌سازی نشده است' },
   { title: 'عملکرد آفلاین عملیات ضروری', icon: HardDrive, state: 'partial', detail: 'تغییر مجموعه‌ها در مرورگر صف می‌شود و پس از اتصال ارسال می‌گردد؛ ورود و برخی گزارش‌ها آفلاین کار نمی‌کنند' },
-  { title: 'همگام‌سازی خودکار و مدیریت تعارض', icon: RefreshCcw, state: 'partial', detail: 'ارسال مجدد صف انجام می‌شود؛ حل تعارض نسخه‌ای (last-write-wins) است و ادغام هوشمند ندارد' },
+  { title: 'همگام‌سازی خودکار و مدیریت تعارض', icon: RefreshCcw, state: 'ready', detail: 'ارسال مجدد صف + بررسی نسخه (409) + ادغام هوشمند فیلدی (3-way merge) فعال است' },
   { title: 'ثبت تاریخچهٔ تغییرات', icon: Table2, state: 'ready', detail: 'هر نوشتن در جدول audit_log با کاربر، پیش و پس از تغییر ثبت می‌شود' },
   { title: 'پشتیبان‌گیری و بازیابی', icon: Database, state: 'ready', detail: 'پشتیبان‌گیری دستی/زمان‌بندی‌شده و بازیابی از صفحهٔ پشتیبان‌گیری' },
-  { title: 'امنیت چندلایه', icon: ShieldCheck, state: 'partial', detail: 'نشست کوکی، CSRF، محدودیت تلاش ورود، کنترل نقش و کارخانه فعال است؛ MFA و IP allowlist ندارد' },
+  { title: 'امنیت چندلایه', icon: ShieldCheck, state: 'ready', detail: 'نشست کوکی، CSRF، محدودیت تلاش ورود، کنترل نقش و کارخانه، MFA (TOTP + backup codes) و IP allowlist فعال است' },
   { title: 'API یکپارچه', icon: Route, state: 'ready', detail: 'مسیرهای /api با توکن یکپارچگی برای سامانه‌های بیرونی' },
-  { title: 'اعلان Push واقعی', icon: Radio, state: 'pending', detail: 'اعلان درون‌برنامه‌ای و پویش دوره‌ای موجود است؛ Service Worker و Web Push پیاده‌سازی نشده' },
+  { title: 'اعلان Push واقعی', icon: Radio, state: 'ready', detail: 'Service Worker + VAPID + اشتراک Web Push + اعلان درون‌برنامه‌ای؛ تحویل end-to-end تأیید شد' },
   { title: 'رابط فارسی، RTL و تقویم شمسی', icon: Smartphone, state: 'ready', detail: 'کل رابط فارسی/RTL و تاریخ‌ها شمسی؛ چیدمان واکنش‌گرا برای دسکتاپ و موبایل' },
 ];
 

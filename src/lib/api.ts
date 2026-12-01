@@ -89,7 +89,13 @@ const stripMeta = <T,>(items: T[]): T[] =>
 
 export const api = {
   login: (email: string, password: string) =>
-    request<{ user: ApiUser }>('/auth/login', { method: 'POST', body: { email, password } }),
+    request<{ user: ApiUser; mfaRequired?: boolean; mfaToken?: string }>('/auth/login', { method: 'POST', body: { email, password } }),
+  mfaVerify: (mfaToken: string, code: string) =>
+    request<{ user: ApiUser }>('/auth/mfa/verify', { method: 'POST', body: { mfaToken, code } }),
+  mfaSetup: () => request<{ secret: string; uri: string; enabled: boolean }>('/auth/mfa/setup', { method: 'POST' }),
+  mfaEnable: (code: string) => request<{ enabled: boolean; backupCodes: string[] }>('/auth/mfa/enable', { method: 'POST', body: { code } }),
+  mfaDisable: (code: string) => request<{ enabled: boolean }>('/auth/mfa/disable', { method: 'POST', body: { code } }),
+  mfaStatus: () => request<{ enabled: boolean }>('/auth/mfa/status'),
   logout: () => request<{ ok: true }>('/auth/logout', { method: 'POST' }),
   me: () => request<{ user: ApiUser }>('/auth/me'),
   changePassword: (currentPassword: string, newPassword: string) =>
@@ -97,11 +103,18 @@ export const api = {
 
   getCollection: <T,>(collection: string) =>
     request<{ items: T[]; initialized: boolean }>(`/entities/${collection}`),
-  putCollection: <T extends { id?: string }>(collection: string, items: T[]) =>
-    request<{ items: T[]; initialized: boolean; applied?: { created: number; updated: number; deleted: number } }>(
+  putCollection: <T extends { id?: string; _version?: number }>(collection: string, items: T[]) => {
+    const versions: Record<string, number> = {};
+    for (const item of items) {
+      if (item && typeof item === 'object' && item.id && item._version !== undefined) {
+        versions[String(item.id)] = Number(item._version);
+      }
+    }
+    return request<{ items: T[]; initialized: boolean; applied?: { created: number; updated: number; deleted: number } }>(
       `/entities/${collection}`,
-      { method: 'PUT', body: { items: stripMeta(items) } },
-    ),
+      { method: 'PUT', body: { items: stripMeta(items), versions } },
+    );
+  },
   deleteRecord: (collection: string, id: string) =>
     request<{ ok: true }>(`/entities/${collection}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
@@ -115,7 +128,16 @@ export const api = {
   escalateTasks: () => request<{ escalated: number }>('/tasks/escalate', { method: 'POST' }),
   startWorkflow: (workflowId: string, subject: string, data?: Record<string, unknown>) =>
     request<{ instanceId: string }>(`/workflows/${encodeURIComponent(workflowId)}/start`, { method: 'POST', body: { subject, data } }),
+  startApproval: (collection: string, recordId: string, subject: string, steps: string[], data?: Record<string, unknown>) =>
+    request<{ instanceId: string }>('/approvals/start', { method: 'POST', body: { collection, recordId, subject, steps, data } }),
   instances: () => request<{ items: WorkflowInstance[] }>('/instances'),
+
+  vapidPublicKey: () => request<{ publicKey: string }>('/push/vapid-public-key'),
+  subscribePush: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<{ ok: true }>('/push/subscribe', { method: 'POST', body: subscription }),
+  unsubscribePush: (endpoint: string) =>
+    request<{ ok: true }>('/push/unsubscribe', { method: 'POST', body: { endpoint } }),
+  testPush: () => request<{ sent: number; failed: number }>('/push/test', { method: 'POST' }),
 
   delegations: () => request<{ items: Delegation[] }>('/delegations'),
   createDelegation: (email: string, hours: number) =>
@@ -215,6 +237,7 @@ export const api = {
 export interface WorkflowTask {
   id: string;
   instance_id: string;
+  instance_data?: string;
   step_name: string;
   assignee_id: string | null;
   status: string;
@@ -229,6 +252,7 @@ export interface WorkflowTask {
 
 export interface WorkflowInstance {
   id: string;
+  data?: string | Record<string, unknown>;
   workflow_name: string;
   subject: string;
   status: string;

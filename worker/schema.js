@@ -28,6 +28,17 @@ export const SCHEMA_STATEMENTS = [
     org_id TEXT NOT NULL, collection TEXT NOT NULL, initialized INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (org_id, collection)
   )`,
+  `CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (org_id, account_id, endpoint)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_push_subs_account ON push_subscriptions (org_id, account_id)`,
   `CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT NOT NULL, account_id TEXT,
     account_name TEXT, collection TEXT, record_id TEXT, action TEXT NOT NULL,
@@ -93,5 +104,22 @@ export const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS user_prefs (
     org_id TEXT NOT NULL, account_id TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL,
     PRIMARY KEY (org_id, account_id)
+  )`,
+  // MFA (احراز هویت دومرحله‌ای TOTP) — secret رمزگذاری‌شده + فعال/غیرفعال
+  `CREATE TABLE IF NOT EXISTS mfa_secrets (
+    account_id TEXT PRIMARY KEY, org_id TEXT NOT NULL,
+    secret TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+    backup_codes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  )`,
+  // IP allowlist — محدودیت دسترسی به IP های مجاز (خالی = همه مجاز)
+  `CREATE TABLE IF NOT EXISTS ip_allowlist (
+    id TEXT PRIMARY KEY, org_id TEXT NOT NULL, cidr TEXT NOT NULL,
+    label TEXT, created_by TEXT, created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ip_allowlist_org ON ip_allowlist (org_id)`,
+  // MFA pending tokens (مرحلهٔ دوم ورود)
+  `CREATE TABLE IF NOT EXISTS mfa_pending (
+    token TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL
   )`,
 ];

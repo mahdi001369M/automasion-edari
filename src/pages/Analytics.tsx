@@ -7,7 +7,7 @@ import { enDigits, exportCsv, faNum, todayFa } from '../lib/ui';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Activity, Timer, AlertTriangle, FileText, RefreshCw, Download, Building2, Search, Users } from 'lucide-react';
 
-const factoryNames: Record<string, string> = { golden: 'طلایی', bamze: 'بامزه', dairy: 'لبنیات' };
+const factoryNames: Record<string, string> = { golden: 'طلایی', bamze: 'بامزه', dairy: 'لبنیات', agri: 'کشاورزی', livestock: 'دامپروری' };
 const PIE_COLORS = ['var(--gg-chart-1)', 'var(--gg-chart-3)', 'var(--gg-chart-2)', 'var(--gg-chart-4)', 'var(--gg-chart-4)', 'var(--gg-chart-6)'];
 
 type OverdueRow = Kpis['overdueList'][number];

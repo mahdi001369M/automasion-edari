@@ -4,6 +4,7 @@ import {
   normalizeEmail, can, isAdmin, inCompanyScope, visibleRecord,
   slaDueAt, isOverdue, escalationLevel, sha256, verificationCode,
   hashPassword, verifyPassword, sanitizeData, toCsv, maskEmail, companyOf,
+  cosineRank, edgeCacheGet, edgeCacheSet,
 } from '../worker/util.js';
 
 const admin = { role: 'مدیرعامل گروه', permissions: [], companies: ['*'] };
@@ -70,4 +71,32 @@ test('خروجی CSV با BOM و فرار نقل‌قول', () => {
 
 test('پوشاندن ایمیل در گزارش رویداد', () => {
   assert.equal(maskEmail('mahdi@goldengroup.ir'), 'ma***@goldengroup.ir');
+});
+
+test('cosineRank اسناد مرتبط را اولویت می‌دهد', () => {
+  const items = [
+    { name: 'گزارش بودجه ۱۴۰۳', subject: 'هزینه و درآمد' },
+    { name: 'نامه اداری', subject: 'مکاتبه' },
+    { name: 'بودجه کارخانه', subject: 'بودجه عملیاتی' },
+  ];
+  const ranked = cosineRank(items, (r) => `${r.name} ${r.subject}`, ['بودجه']);
+  assert.equal(ranked[0].item.name, 'بودجه کارخانه');
+  assert.ok(ranked[0].score > 0);
+  assert.ok(ranked[1].score >= 0);
+});
+
+test('cosineRank بدون پرسش همه را با امتیاز صفر برمی‌گرداند', () => {
+  const items = [{ name: 'الف' }, { name: 'ب' }];
+  const ranked = cosineRank(items, (r) => r.name, []);
+  assert.equal(ranked.length, 2);
+  assert.ok(ranked.every((r) => r.score === 0));
+});
+
+test('edgeCache مقدار را تا TTL نگه می‌دارد و سپس منقضی می‌کند', () => {
+  edgeCacheSet('k1', { v: 42 }, 10);
+  assert.deepEqual(edgeCacheGet('k1'), { v: 42 });
+  // wait for expiry
+  const start = Date.now();
+  while (Date.now() - start < 15) { /* spin */ }
+  assert.equal(edgeCacheGet('k1'), null);
 });

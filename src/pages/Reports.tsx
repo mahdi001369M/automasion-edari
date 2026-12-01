@@ -32,7 +32,7 @@ const READY_REPORTS = [
 
 const REPORT_TYPES = ['نامه‌ها', 'وظایف', 'قراردادها', 'منابع انسانی', 'مالی', 'دارایی‌ها', 'پشتیبانی'];
 
-const companyNames: Record<string, string> = { golden: 'طلایی', bamze: 'بامزه', dairy: 'لبنیات' };
+const companyNames: Record<string, string> = { golden: 'طلایی', bamze: 'بامزه', dairy: 'لبنیات', agri: 'کشاورزی', livestock: 'دامپروری' };
 
 export function Reports() {
   const [kpis, setKpis] = useState<Kpis | null>(null);

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardSkeleton, EmptyState } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Drawer, Modal, Field, inputClass, textareaClass, primaryButtonClass, secondaryButtonClass } from '../components/ui/Modal';
+import { Link } from 'react-router-dom';
 import { api, type Delegation, type WorkflowInstance, type WorkflowTask } from '../lib/api';
+import { enterpriseModules } from '../data/enterpriseModules';
 import { faNum } from '../lib/ui';
 import {
   ClipboardList, AlertTriangle, CheckCircle2, XCircle, UserRoundCheck, RefreshCw,
@@ -118,6 +120,17 @@ export function Cartable() {
   }, [instances, query]);
 
   const relatedInstance = detail ? instances.find((instance) => instance.id === detail.instance_id) : undefined;
+  const recordLink = useMemo(() => {
+    if (!relatedInstance) return null;
+    const data = typeof relatedInstance.data === 'string' ? (() => { try { return JSON.parse(relatedInstance.data as string); } catch { return null; } })() : relatedInstance.data;
+    if (!data || typeof data !== 'object') return null;
+    const collection = (data as Record<string, unknown>).collection;
+    const recordId = (data as Record<string, unknown>).recordId;
+    if (typeof collection !== 'string' || typeof recordId !== 'string') return null;
+    const mod = enterpriseModules.find((m) => m.collection === collection);
+    if (!mod) return null;
+    return { to: mod.path, label: String((data as Record<string, unknown>).recordTitle ?? recordId) };
+  }, [relatedInstance]);
 
   return (
     <div className="animate-fadeIn space-y-5">
@@ -364,6 +377,11 @@ export function Cartable() {
               <div className="rounded-xl border border-brand-900/8 p-3 text-xs leading-6 text-brand-900/70 dark:border-brand-300/10 dark:text-brand-300">
                 <p className="mb-1 font-semibold text-brand-900 dark:text-cream-50">توضیح ثبت‌شده</p>
                 {detail.note}
+              </div>
+            )}
+            {recordLink && (
+              <div className="rounded-xl border border-brand-600/25 bg-brand-600/8 px-3 py-2 text-xs dark:border-brand-300/20 dark:bg-brand-600/10">
+                <Link to={recordLink.to} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">رفتن به رکورد مرتبط: {recordLink.label} ←</Link>
               </div>
             )}
             {relatedInstance && (

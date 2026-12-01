@@ -5,11 +5,18 @@ import {
   companyOf, inCompanyScope, visibleRecord, slaDueAt, isOverdue, escalationLevel,
   sha256, verificationCode, hashPassword, verifyPassword, randomToken,
   sanitizeData, toCsv, clientIp, maskEmail, ADMIN_ROLES, ALL_PERMISSIONS,
+  parseApprovalBody, sendWebPush,
+  generateTotpSecret, totpCode, totpUri, verifyTotp, generateBackupCodes, ipAllowed,
+  edgeCacheGet, edgeCacheSet, cosineRank, tokenizeText,
 } from './util.js';
+import { buildFormWorkbook } from './form-xlsx.js';
+import { buildDocxFromForm } from './form-docx.js';
+import { buildPdfFromForm } from './form-pdf.js';
 
 const SESSION_COOKIE = 'gg_sid';
 const SESSION_HOURS = 12;
 const MAX_ITEMS = 2000;
+
 
 const ROLE_PERMISSIONS = {
   'مدیرعامل گروه': ALL_PERMISSIONS,
@@ -161,7 +168,49 @@ async function systemHealth(env) {
 }
 
 /** خلاصه داده‌های مجاز کاربر برای دستیار هوشمند (بدون دسترسی فراتر از مجوز) */
-async function buildAiContext(env, account) {
+const AI_SYNONYMS = {
+  'کارمند': ['کارکنان', 'پرسنل', 'نیرو', 'employee'],
+  'قرارداد': ['پیمان', 'قراردادها', 'contract'],
+  'نامه': ['مکاتبه', 'مکاتبات', 'letter', 'نامه‌ها'],
+  'وظیفه': ['کار', 'task', 'وظایف'],
+  'جلسه': ['meeting', 'جلسات'],
+  'خرید': ['procurement', 'خریدها', 'تدارکات'],
+  'پشتیبانی': ['تیکت', 'support', 'IT'],
+  'پروژه': ['project', 'پروژه‌ها'],
+  'بودجه': ['budget', 'هزینه'],
+  'ریسک': ['risk', 'بازرسی'],
+  'کشاورزی': ['agri', 'زراعت'],
+  'دامپروری': ['livestock', 'دام'],
+};
+
+function expandTerms(question) {
+  const base = String(question || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length >= 2);
+  const out = new Set(base);
+  for (const t of base) {
+    if (AI_SYNONYMS[t]) for (const s of AI_SYNONYMS[t]) out.add(String(s).toLowerCase());
+    for (const [k, v] of Object.entries(AI_SYNONYMS)) {
+      if (v.includes(t)) { out.add(k.toLowerCase()); for (const s of v) out.add(String(s).toLowerCase()); }
+    }
+  }
+  return [...out];
+}
+
+function detectSpecialist(question) {
+  const q = String(question || '').toLowerCase();
+  if (/کارمند|پرسنل|کارکنان|hr|منابع انسانی/.test(q)) return 'مدیر منابع انسانی';
+  if (/قرارداد|پیمان/.test(q)) return 'مدیر قراردادها';
+  if (/نامه|مکاتبه/.test(q)) return 'مدیر مکاتبات';
+  if (/پروژه/.test(q)) return 'مدیر پروژه‌ها';
+  if (/بودجه|هزینه/.test(q)) return 'مدیر مالی';
+  if (/ریسک|بازرسی/.test(q)) return 'مدیر ریسک';
+  if (/خرید|تدارکات|تأمین/.test(q)) return 'مدیر خرید';
+  if (/پشتیبانی|تیکت|IT/.test(q)) return 'مدیر IT';
+  if (/کشاورزی|زراعت/.test(q)) return 'مدیر بخش کشاورزی';
+  if (/دامپروری|دام/.test(q)) return 'مدیر بخش دامپروری';
+  return 'دستیار عمومی سازمان';
+}
+
+async function buildAiContext(env, account, question = '') {
   const { results } = await env.DB.prepare(
     'SELECT collection, data FROM records WHERE org_id = ? AND deleted_at IS NULL LIMIT 4000',
   ).bind(ORG_ID).all();
@@ -177,15 +226,41 @@ async function buildAiContext(env, account) {
     : (Array.isArray(account.companies) ? account.companies.join('، ') : 'محدوده کاربر');
   return {
     scopeLabel,
+    specialist: detectSpecialist(question),
     user: { name: account.name, role: account.role },
     letters: pick('gg_letters_v1', ['number', 'subject', 'sender', 'recipient', 'status', 'priority', 'date', 'deadline', 'assignee']),
     tasks: pick('gg_tasks_v1', ['title', 'assignee', 'status', 'priority', 'progress', 'deadline']),
     meetings: pick('gg_meetings_v1', ['title', 'date', 'time', 'status', 'resolutions']),
     contracts: pick('gg_contracts_v1', ['number', 'counterparty', 'subject', 'endDate', 'status', 'amount']),
     employees: pick('gg_employees_v1', ['name', 'position', 'department', 'status'], 60),
-    documents: pick('gg_documents_v1', ['name', 'folder', 'confidentiality', 'createdAt'], 60),
+    documents: (() => {
+      const all = rows.filter((r) => r.collection === 'gg_documents_v1');
+      const terms = expandTerms(question);
+      const ranked = cosineRank(all, (r) => [r.name, r.folder, r.confidentiality].join(' '), terms);
+      const chosen = terms.length
+        ? ranked.filter((s) => s.score > 0).slice(0, 60).map((s) => s.item)
+        : all.slice(0, 60);
+      return chosen.map((r) => Object.fromEntries(['name', 'folder', 'confidentiality', 'createdAt'].filter((k) => r[k] !== undefined && r[k] !== '').map((k) => [k, r[k]])));
+    })(),
     purchases: pick('gg_purchases_v1', ['number', 'description', 'status', 'priority']),
     support: pick('gg_support_v1', ['number', 'title', 'status', 'priority']),
+    modules: (() => {
+      const known = new Set(['gg_letters_v1', 'gg_tasks_v1', 'gg_meetings_v1', 'gg_contracts_v1', 'gg_employees_v1', 'gg_documents_v1', 'gg_purchases_v1', 'gg_support_v1']);
+      const terms = expandTerms(question);
+      const keys = ['name', 'title', 'subject', 'number', 'status', 'priority', 'date', 'deadline', 'assignee', 'department', 'counterparty', 'amount'];
+      const out = {};
+      for (const collection of new Set(rows.map((r) => r.collection))) {
+        if (known.has(collection) || !String(collection).startsWith('gg_')) continue;
+        const all = rows.filter((r) => r.collection === collection);
+        const ranked = cosineRank(all, (r) => keys.map((k) => r[k]).join(' '), terms);
+        const chosen = terms.length
+          ? ranked.filter((s) => s.score > 0).slice(0, 12).map((s) => s.item)
+          : [];
+        if (!chosen.length) continue;
+        out[collection] = chosen.map((r) => Object.fromEntries(keys.filter((k) => r[k] !== undefined && r[k] !== '').map((k) => [k, r[k]])));
+      }
+      return out;
+    })(),
   };
 }
 
@@ -196,6 +271,7 @@ async function callAiProvider({ key, model, question, context, endpoint, effort 
     'اگر داده‌ای موجود نیست صریحاً بگو «اطلاعاتی در دسترس نیست».',
     'پاسخ را کوتاه، ساختاریافته و فارسی بنویس. تاریخ‌ها شمسی و به‌صورت متن هستند.',
     `محدوده دسترسی کاربر: ${context.scopeLabel}`,
+    `نقش تخصصی دستیار برای این پرسش: ${context.specialist || 'دستیار عمومی سازمان'}`,
   ].join('\n');
   const payload = {
     model,
@@ -461,6 +537,9 @@ async function writeCollection(request, env, account, collection) {
   if (!items) return fail('ساختار داده نامعتبر است (items لازم است).', 400);
   if (items.length > MAX_ITEMS) return fail('تعداد رکوردها بیش از حد مجاز است.', 413);
 
+  const expectedVersions = (body && body.versions && typeof body.versions === 'object' && !Array.isArray(body.versions))
+    ? body.versions : {};
+
   const { results: existingRows } = await env.DB.prepare(
     'SELECT id, data, version FROM records WHERE org_id = ? AND collection = ? AND deleted_at IS NULL',
   ).bind(ORG_ID, collection).all();
@@ -499,6 +578,12 @@ async function writeCollection(request, env, account, collection) {
     if (before && !can(account, 'ویرایش')) return fail('مجوز ویرایش این بخش را ندارید.', 403);
     if (company && !inCompanyScope(account, company)) return fail('این رکورد مربوط به کارخانه‌ای است که به آن دسترسی ندارید.', 403);
 
+    if (before) {
+      const expected = expectedVersions?.[id];
+      if (expected !== undefined && Number(expected) !== before.version) {
+        return fail('نسخهٔ رکورد تغییر کرده است. لطفاً داده‌ها را بازخوانی کنید.', 409, 'version_conflict');
+      }
+    }
     const beforeData = before ? safeJson(before.data, {}) : null;
     if (before && JSON.stringify(beforeData) === JSON.stringify(data)) continue;
 
@@ -580,7 +665,7 @@ async function effectiveTasks(env, account) {
   const delegatedFrom = (delegations || []).filter((d) => d.to_account === account.id).map((d) => d.from_account);
   const placeholders = [account.id, ...delegatedFrom].map(() => '?').join(',');
   const { results } = await env.DB.prepare(
-    `SELECT t.*, i.subject, i.workflow_name, i.status AS instance_status
+    `SELECT t.*, i.id AS instance_id, i.subject, i.workflow_name, i.status AS instance_status, i.data AS instance_data
      FROM workflow_tasks t JOIN workflow_instances i ON i.id = t.instance_id
      WHERE t.org_id = ? AND t.assignee_id IN (${placeholders}) AND i.status = 'running'
      ORDER BY t.created_at ASC`,
@@ -595,12 +680,16 @@ async function handleApi(request, env, url) {
   const method = request.method;
 
   if (path === '/health') {
+    const cached = edgeCacheGet('health');
+    if (cached) return ok(cached);
     const accounts = await env.DB.prepare('SELECT COUNT(*) AS c FROM accounts').first();
     const records = await env.DB.prepare('SELECT COUNT(*) AS c FROM records WHERE deleted_at IS NULL').first();
-    return ok({
+    const payload = {
       status: 'ok', version: 2, org: 'GOLDEN GROUP', time: nowIso(),
       accounts: accounts?.c ?? 0, records: records?.c ?? 0,
-    });
+    };
+    edgeCacheSet('health', payload, 5000);
+    return ok(payload);
   }
 
   // ورود
@@ -630,6 +719,26 @@ async function handleApi(request, env, url) {
     }
     if (row.status !== 'active') return fail('حساب کاربری شما غیرفعال است.', 403, 'inactive');
 
+    // بررسی IP allowlist (خالی = همه مجاز)
+    const { results: allowRows } = await env.DB.prepare('SELECT cidr FROM ip_allowlist WHERE org_id = ?').bind(ORG_ID).all();
+    const allowlist = (allowRows || []).map((r) => ({ cidr: r.cidr }));
+    if (!ipAllowed(ip, allowlist)) {
+      await audit(env, null, 'ورود مسدود (IP)', 'auth', email, `IP ${ip} در allowlist نیست`, null, null, ip);
+      return fail('دسترسی از این آدرس IP مجاز نیست.', 403, 'ip_not_allowed');
+    }
+
+    // بررسی MFA
+    const mfaRow = await env.DB.prepare('SELECT secret, enabled, backup_codes FROM mfa_secrets WHERE account_id = ?').bind(row.id).first();
+    const mfaEnabled = !!mfaRow?.enabled;
+    if (mfaEnabled) {
+      // صدور توکن موقت برای مرحلهٔ دوم
+      const mfaToken = randomToken(16);
+      await env.DB.prepare('INSERT OR REPLACE INTO mfa_pending (token, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+        .bind(mfaToken, row.id, nowIso(), new Date(Date.now() + 5 * 60_000).toISOString()).run().catch(() => {});
+      await audit(env, publicAccount(row), 'ورود مرحلهٔ اول', 'auth', row.id, 'ورود با MFA فعال', null, null, ip);
+      return json({ ok: true, mfaRequired: true, mfaToken, user: { id: row.id, name: row.name, email: row.email } }, 200);
+    }
+
     await env.DB.prepare('DELETE FROM login_attempts WHERE key = ?').bind(attemptKey).run();
     const token = randomToken();
     const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
@@ -641,6 +750,50 @@ async function handleApi(request, env, url) {
     return json({ ok: true, user: publicAccount(row) }, 200, {
       'set-cookie': sessionCookie(token, url),
     });
+  }
+
+  // تأیید MFA (مرحلهٔ دوم ورود)
+  if (path === '/auth/mfa/verify' && method === 'POST') {
+    const body = await request.json().catch(() => ({}));
+    const mfaToken = String(body.mfaToken || '').trim();
+    const code = String(body.code || '').trim();
+    if (!mfaToken || !code) return fail('توکن و کد الزامی است.', 400);
+    const pending = await env.DB.prepare('SELECT * FROM mfa_pending WHERE token = ?').bind(mfaToken).first();
+    if (!pending) return fail('توکن نامعتبر است.', 401);
+    if (new Date(pending.expires_at).getTime() < Date.now()) {
+      await env.DB.prepare('DELETE FROM mfa_pending WHERE token = ?').bind(mfaToken).run();
+      return fail('توکن منقضی شده است.', 401);
+    }
+    const row = await env.DB.prepare('SELECT * FROM accounts WHERE id = ?').bind(pending.account_id).first();
+    if (!row || row.status !== 'active') return fail('حساب کاربری یافت نشد.', 403);
+    const mfaRow = await env.DB.prepare('SELECT secret, enabled, backup_codes FROM mfa_secrets WHERE account_id = ?').bind(row.id).first();
+    if (!mfaRow?.enabled) return fail('MFA برای این حساب فعال نیست.', 400);
+    let okCode = false;
+    // بررسی TOTP
+    if (await verifyTotp(mfaRow.secret, code)) okCode = true;
+    // بررسی backup code
+    if (!okCode && mfaRow.backup_codes) {
+      const codes = safeJson(mfaRow.backup_codes, []);
+      const idx = codes.indexOf(code.toUpperCase());
+      if (idx >= 0) {
+        codes.splice(idx, 1);
+        await env.DB.prepare('UPDATE mfa_secrets SET backup_codes = ?, updated_at = ? WHERE account_id = ?')
+          .bind(JSON.stringify(codes), nowIso(), row.id).run();
+        okCode = true;
+      }
+    }
+    if (!okCode) return fail('کد MFA نادرست است.', 401, 'invalid_mfa');
+    await env.DB.prepare('DELETE FROM mfa_pending WHERE token = ?').bind(mfaToken).run();
+    await env.DB.prepare('DELETE FROM login_attempts WHERE key LIKE ?').bind(`%|${clientIp(request)}`).run().catch(() => {});
+    const token = randomToken();
+    const expires = new Date(Date.now() + SESSION_HOURS * 3600_000).toISOString();
+    const ip = clientIp(request);
+    await env.DB.prepare(
+      'INSERT INTO sessions (token, account_id, created_at, expires_at, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?)',
+    ).bind(token, row.id, nowIso(), expires, request.headers.get('user-agent') || '', ip).run();
+    await env.DB.prepare('UPDATE accounts SET last_login_at = ? WHERE id = ?').bind(nowIso(), row.id).run();
+    await audit(env, publicAccount(row), 'ورود (MFA)', 'auth', row.id, 'ورود موفق با MFA', null, null, ip);
+    return json({ ok: true, user: publicAccount(row) }, 200, { 'set-cookie': sessionCookie(token, url) });
   }
 
   if (path === '/auth/logout' && method === 'POST') {
@@ -684,6 +837,91 @@ async function handleApi(request, env, url) {
     await env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND token != ?')
       .bind(account.id, session.token).run();
     await audit(env, account, 'تغییر رمز', 'auth', account.id, 'تغییر رمز عبور و ابطال نشست‌های قبلی', null, null, clientIp(request));
+    return ok();
+  }
+
+  // MFA setup: شروع (تولید secret + QR)
+  if (path === '/auth/mfa/setup' && method === 'POST') {
+    const account = await requireAccount(request, env);
+    const secret = generateTotpSecret();
+    const now = nowIso();
+    await env.DB.prepare(
+      `INSERT INTO mfa_secrets (account_id, org_id, secret, enabled, backup_codes, created_at, updated_at)
+       VALUES (?, ?, ?, 0, NULL, ?, ?)
+       ON CONFLICT(account_id) DO UPDATE SET secret = excluded.secret, enabled = 0, backup_codes = NULL, updated_at = excluded.updated_at`,
+    ).bind(account.id, ORG_ID, secret, now, now).run();
+    const uri = totpUri(secret, account.email);
+    await audit(env, account, 'MFA setup', 'auth', account.id, 'شروع ثبت MFA', null, null, clientIp(request));
+    return ok({ secret, uri, enabled: false });
+  }
+
+  // MFA setup: فعال‌سازی (تأیید کد)
+  if (path === '/auth/mfa/enable' && method === 'POST') {
+    const account = await requireAccount(request, env);
+    const body = await request.json().catch(() => ({}));
+    const code = String(body.code || '').trim();
+    if (!code) return fail('کد الزامی است.', 400);
+    const mfaRow = await env.DB.prepare('SELECT secret, enabled FROM mfa_secrets WHERE account_id = ?').bind(account.id).first();
+    if (!mfaRow) return fail('ابتدا MFA را شروع کنید.', 400);
+    if (!(await verifyTotp(mfaRow.secret, code))) return fail('کد MFA نادرست است.', 400, 'invalid_mfa');
+    const backupCodes = generateBackupCodes();
+    await env.DB.prepare('UPDATE mfa_secrets SET enabled = 1, backup_codes = ?, updated_at = ? WHERE account_id = ?')
+      .bind(JSON.stringify(backupCodes), nowIso(), account.id).run();
+    await audit(env, account, 'MFA فعال', 'auth', account.id, 'فعال‌سازی MFA', null, null, clientIp(request));
+    return ok({ enabled: true, backupCodes });
+  }
+
+  // MFA setup: غیرفعال‌سازی
+  if (path === '/auth/mfa/disable' && method === 'POST') {
+    const account = await requireAccount(request, env);
+    const body = await request.json().catch(() => ({}));
+    const code = String(body.code || '').trim();
+    const mfaRow = await env.DB.prepare('SELECT secret, enabled FROM mfa_secrets WHERE account_id = ?').bind(account.id).first();
+    if (!mfaRow?.enabled) return fail('MFA فعال نیست.', 400);
+    if (!code || !(await verifyTotp(mfaRow.secret, code))) return fail('کد MFA نادرست است.', 400, 'invalid_mfa');
+    await env.DB.prepare('DELETE FROM mfa_secrets WHERE account_id = ?').bind(account.id).run();
+    await audit(env, account, 'MFA غیرفعال', 'auth', account.id, 'غیرفعال‌سازی MFA', null, null, clientIp(request));
+    return ok({ enabled: false });
+  }
+
+  // MFA status
+  if (path === '/auth/mfa/status' && method === 'GET') {
+    const account = await requireAccount(request, env);
+    const mfaRow = await env.DB.prepare('SELECT enabled FROM mfa_secrets WHERE account_id = ?').bind(account.id).first();
+    return ok({ enabled: !!mfaRow?.enabled });
+  }
+
+  // IP allowlist: لیست
+  if (path === '/security/ip-allowlist' && method === 'GET') {
+    const account = await requireAccount(request, env);
+    if (!isAdmin(account)) return fail('مجوز مدیریت دسترسی لازم است.', 403);
+    const { results } = await env.DB.prepare('SELECT * FROM ip_allowlist WHERE org_id = ? ORDER BY created_at DESC').bind(ORG_ID).all();
+    return ok({ items: results || [] });
+  }
+
+  // IP allowlist: افزودن
+  if (path === '/security/ip-allowlist' && method === 'POST') {
+    const account = await requireAccount(request, env);
+    if (!isAdmin(account)) return fail('مجوز مدیریت دسترسی لازم است.', 403);
+    const body = await request.json().catch(() => ({}));
+    const cidr = String(body.cidr || '').trim();
+    const label = String(body.label || '').trim();
+    if (!cidr) return fail('CIDR/IP الزامی است.', 400);
+    const id = newId('ip-');
+    await env.DB.prepare('INSERT INTO ip_allowlist (id, org_id, cidr, label, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, ORG_ID, cidr, label || null, account.id, nowIso()).run();
+    await audit(env, account, 'IP allowlist', 'security', id, `افزودن ${cidr}`, null, { cidr, label }, clientIp(request));
+    return ok({ id });
+  }
+
+  // IP allowlist: حذف
+  const ipDelMatch = path.match(/^\/security\/ip-allowlist\/(.+)$/);
+  if (ipDelMatch && method === 'DELETE') {
+    const account = await requireAccount(request, env);
+    if (!isAdmin(account)) return fail('مجوز مدیریت دسترسی لازم است.', 403);
+    const id = ipDelMatch[1];
+    await env.DB.prepare('DELETE FROM ip_allowlist WHERE org_id = ? AND id = ?').bind(ORG_ID, id).run();
+    await audit(env, account, 'IP allowlist', 'security', id, 'حذف ورودی', null, null, clientIp(request));
     return ok();
   }
 
@@ -850,6 +1088,57 @@ async function handleApi(request, env, url) {
     });
   }
 
+  // خروجی فرم به صورت XLSX / DOCX / PDF
+  if (path === '/export' && method === 'GET' && account) {
+    // مجوز خروجی گرفتن: فقط کاربرانی که مجوز دارند
+    if (!can(account, 'خروجی گرفتن')) return fail('مجوز خروجی گرفتن را ندارید.', 403);
+    const formId = String(url.searchParams.get('id') || '').trim();
+    const format = String(url.searchParams.get('format') || '').trim().toLowerCase();
+    if (!formId || !['xlsx', 'docx', 'pdf'].includes(format)) return fail('فرمت یا شناسه نامعتبر است.', 400);
+    const row = await env.DB.prepare(
+      'SELECT data FROM records WHERE org_id = ? AND collection = ? AND id = ? AND deleted_at IS NULL',
+    ).bind(ORG_ID, 'gg_forms_v1', formId).first();
+    if (!row) return fail('فرم یافت نشد.', 404);
+    const form = safeJson(row.data, {});
+    if (!form || typeof form !== 'object') return fail('داده‌های فرم نامعتبر است.', 400);
+    // کلید نسخه: formVersion (با fallback به version)
+    const formVersion = Number(form.formVersion ?? form.version ?? 1) || 1;
+    form.formVersion = formVersion;
+
+    if (format === 'xlsx') {
+      const buf = buildFormWorkbook(form);
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'content-disposition': `attachment; filename="form-${formId}-v${formVersion}.xlsx"`,
+          'cache-control': 'no-store',
+        },
+      });
+    }
+    if (format === 'docx') {
+      const buf = await buildDocxFromForm(form);
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'content-disposition': `attachment; filename="form-${formId}-v${formVersion}.docx"`,
+          'cache-control': 'no-store',
+        },
+      });
+    }
+    // pdf
+    const bytes = await buildPdfFromForm(form);
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': `attachment; filename="form-${formId}-v${formVersion}.pdf"`,
+        'cache-control': 'no-store',
+      },
+    });
+  }
+
   if (path === '/kpis' && method === 'GET' && account) {
     const from = url.searchParams.get('from');
     const { results } = await env.DB.prepare(
@@ -876,7 +1165,7 @@ async function handleApi(request, env, url) {
     const avgHours = decided.length
       ? Math.round(decided.reduce((s, t) => s + (new Date(t.decided_at) - new Date(t.created_at)) / 3600_000, 0) / decided.length)
       : 0;
-    const companies = ['golden', 'bamze', 'dairy'];
+    const companies = ['golden', 'bamze', 'dairy', 'agri', 'livestock'];
     return ok({
       total: {
         employees: by('gg_employees_v1').length,
@@ -954,7 +1243,7 @@ async function handleApi(request, env, url) {
     if (String(await getSetting(env, 'ai_enabled', 'true')) === 'false') {
       return fail('دستیار هوش مصنوعی توسط مدیر سامانه غیرفعال شده است.', 403, 'ai_disabled');
     }
-    const context = await buildAiContext(env, account);
+    const context = await buildAiContext(env, account, question);
     const model = aiModel(env, body.model);
     const answer = await callAiProvider({
       key: env.AI_API_KEY || env.OPENAI_API_KEY,
@@ -1063,10 +1352,29 @@ async function handleApi(request, env, url) {
     ).bind(decision === 'approve' ? 'approved' : 'rejected', account.id, now, String(body.note || '').slice(0, 2000), task.id).run();
 
     const slaHours = Number(await getSetting(env, 'sla_hours', '48')) || 48;
+    const instanceData = safeJson(instance.data, {});
+    const modulePath = typeof instanceData.modulePath === 'string' ? instanceData.modulePath : null;
+    const recordCollection = typeof instanceData.collection === 'string' ? instanceData.collection : null;
+    const recordId = typeof instanceData.recordId === 'string' ? instanceData.recordId : null;
+    const notifyLink = modulePath || '/cartable';
+
+    const syncRecordApproval = async (status) => {
+      if (!recordCollection || !recordId) return;
+      const row = await env.DB.prepare('SELECT data FROM records WHERE org_id = ? AND collection = ? AND id = ? AND deleted_at IS NULL')
+        .bind(ORG_ID, recordCollection, recordId).first();
+      if (!row) return;
+      const data = safeJson(row.data, {});
+      data.approvalStatus = status;
+      data.approvalUpdatedAt = now;
+      await env.DB.prepare('UPDATE records SET data = ?, updated_at = ?, updated_by = ? WHERE org_id = ? AND collection = ? AND id = ?')
+        .bind(JSON.stringify(sanitizeData(data)), now, account.id, ORG_ID, recordCollection, recordId).run();
+    };
+
     if (decision === 'reject') {
       await env.DB.prepare('UPDATE workflow_instances SET status = ?, completed_at = ? WHERE id = ?').bind('rejected', now, instance.id).run();
+      await syncRecordApproval('rejected');
       if (instance.started_by) {
-        await notify(env, instance.started_by, 'گردش کار رد شد', `«${instance.subject}» در مرحله «${task.step_name}» رد شد.`, 'error', '/cartable');
+        await notify(env, instance.started_by, 'گردش کار رد شد', `«${instance.subject}» در مرحله «${task.step_name}» رد شد.`, 'error', notifyLink);
       }
     } else {
       const steps = safeJson(instance.steps, []);
@@ -1074,8 +1382,9 @@ async function handleApi(request, env, url) {
       if (next >= steps.length) {
         await env.DB.prepare('UPDATE workflow_instances SET status = ?, completed_at = ?, current_step = ? WHERE id = ?')
           .bind('completed', now, next, instance.id).run();
+        await syncRecordApproval('completed');
         if (instance.started_by) {
-          await notify(env, instance.started_by, 'گردش کار تکمیل شد', `«${instance.subject}» تمام مراحل را طی کرد.`, 'success', '/cartable');
+          await notify(env, instance.started_by, 'گردش کار تکمیل شد', `«${instance.subject}» تمام مراحل را طی کرد.`, 'success', notifyLink);
         }
       } else {
         await env.DB.prepare('UPDATE workflow_instances SET current_step = ? WHERE id = ?').bind(next, instance.id).run();
@@ -1118,6 +1427,77 @@ async function handleApi(request, env, url) {
       'SELECT * FROM workflow_instances WHERE org_id = ? ORDER BY started_at DESC LIMIT 200',
     ).bind(ORG_ID).all();
     return ok({ items: (results || []).map((r) => ({ ...r, steps: safeJson(r.steps, []), data: safeJson(r.data, {}) })) });
+  }
+
+  // شروع تأیید رکورد ماژول‌های سازمانی (اتصال به موتور گردش کار)
+  const submitApprovalMatch = path.match(/^\/approvals\/start$/);
+  if (submitApprovalMatch && method === 'POST' && account) {
+    if (!can(account, 'تأیید')) return fail('مجوز ارسال برای تأیید را ندارید.', 403);
+    const body = await request.json().catch(() => ({}));
+    const parsed = parseApprovalBody(body);
+    if (!parsed.ok) return fail(parsed.error, 400);
+    const { collection, recordId, subject, steps } = parsed;
+    const id = newId('wf-');
+    const now = nowIso();
+    const slaHours = Number(await getSetting(env, 'sla_hours', '48')) || 48;
+    await env.DB.prepare(
+      `INSERT INTO workflow_instances (id, org_id, workflow_id, workflow_name, subject, data, steps, status, current_step, started_by, started_at, due_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'running', 0, ?, ?, ?)`,
+    ).bind(id, ORG_ID, 'module-approval', subject, JSON.stringify(sanitizeData({ collection, recordId, recordTitle: subject, ...(body.data || {}) })),
+      JSON.stringify(steps), account.id, now, slaDueAt(now, slaHours * steps.length)).run();
+    await createTask(env, { id, subject, steps: JSON.stringify(steps) }, 0, account, slaHours);
+    await audit(env, account, 'ایجاد', 'workflow_instances', id, `شروع تأیید رکورد «${subject}»`, null, { collection, recordId, steps }, clientIp(request));
+    return ok({ instanceId: id });
+  }
+
+  // Web Push: کلید عمومی VAPID
+  if (path === '/push/vapid-public-key' && method === 'GET') {
+    if (!env.VAPID_PUBLIC_KEY) return fail('کلید VAPID تنظیم نشده است.', 503);
+    return ok({ publicKey: env.VAPID_PUBLIC_KEY });
+  }
+
+  // Web Push: ثبت اشتراک
+  if (path === '/push/subscribe' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const endpoint = String(body.endpoint || '').trim();
+    const p256dh = String(body?.keys?.p256dh || '').trim();
+    const auth = String(body?.keys?.auth || '').trim();
+    if (!endpoint || !p256dh || !auth) return fail('اطلاعات اشتراک ناقص است.', 400);
+    const id = newId('push-');
+    const now = nowIso();
+    await env.DB.prepare(
+      `INSERT INTO push_subscriptions (id, org_id, account_id, endpoint, p256dh, auth, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(org_id, account_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`,
+    ).bind(id, ORG_ID, account.id, endpoint, p256dh, auth, now).run();
+    return ok({ ok: true });
+  }
+
+  // Web Push: لغو اشتراک
+  if (path === '/push/unsubscribe' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const endpoint = String(body.endpoint || '').trim();
+    if (!endpoint) return fail('endpoint الزامی است.', 400);
+    await env.DB.prepare('DELETE FROM push_subscriptions WHERE org_id = ? AND account_id = ? AND endpoint = ?')
+      .bind(ORG_ID, account.id, endpoint).run();
+    return ok({ ok: true });
+  }
+
+  // Web Push: ارسال اعلان آزمایشی
+  if (path === '/push/test' && method === 'POST' && account) {
+    if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return fail('کلید VAPID تنظیم نشده است.', 503);
+    const { results } = await env.DB.prepare(
+      'SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE org_id = ? AND account_id = ?',
+    ).bind(ORG_ID, account.id).all();
+    const subs = (results || []).map((r) => ({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }));
+    let sent = 0, failed = 0;
+    for (const sub of subs) {
+      try {
+        const r = await sendWebPush(env, sub);
+        if (r.ok) sent++; else failed++;
+      } catch { failed++; }
+    }
+    return ok({ sent, failed });
   }
 
   if (path === '/delegations' && method === 'GET' && account) {

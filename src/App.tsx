@@ -6,6 +6,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/layout/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { FactoryDashboard } from './pages/FactoryDashboard';
+import { SectorDashboard } from './pages/SectorDashboard';
 import { Letters } from './pages/Letters';
 import { Secretariat } from './pages/Secretariat';
 import { HR } from './pages/HR';
@@ -54,6 +55,7 @@ export default function App() {
               <Route element={<Layout />}>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/dashboard/factory" element={<FactoryDashboard />} />
+                <Route path="/dashboard/sector/:sector" element={<SectorDashboard />} />
                 <Route path="/dashboard/ceo" element={<CEODashboard />} />
                 <Route path="/org" element={<OrgStructure />} />
                 <Route path="/roadmap" element={<Roadmap />} />

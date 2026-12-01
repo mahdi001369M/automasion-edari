@@ -8,6 +8,15 @@ import { useApp } from '../context/AppContext';
 import { Bell, Check, Plus, Trash2, RefreshCw, Mail, MessageSquare, Search } from 'lucide-react';
 import { EmptyState } from '../components/ui/Card';
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
 const typeStyles: Record<string, string> = {
   success: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30',
   warning: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30',
@@ -26,6 +35,10 @@ export function Notifications() {
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
 
   const notify = (message: string) => {
     setToast(message);
@@ -46,6 +59,71 @@ export function Notifications() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    setPushSupported(supported);
+    if (!supported) return;
+    navigator.serviceWorker.ready.then(async (reg) => {
+      const sub = await reg.pushManager.getSubscription();
+      setPushEnabled(!!sub);
+    }).catch(() => setPushEnabled(false));
+  }, []);
+
+  const enablePush = async () => {
+    setPushLoading(true);
+    setPushMessage('');
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') { setPushMessage('مجوز نمایش اعلان داده نشد.'); return; }
+      const { publicKey } = await api.vapidPublicKey();
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
+      });
+      const json = sub.toJSON();
+      await api.subscribePush({ endpoint: json.endpoint!, keys: { p256dh: json.keys!.p256dh, auth: json.keys!.auth } });
+      setPushEnabled(true);
+      setPushMessage('اشتراک Web Push فعال شد.');
+    } catch (err) {
+      setPushMessage(err instanceof Error ? err.message : 'فعال‌سازی ناموفق بود');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const disablePush = async () => {
+    setPushLoading(true);
+    setPushMessage('');
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await api.unsubscribePush(sub.endpoint);
+        await sub.unsubscribe();
+      }
+      setPushEnabled(false);
+      setPushMessage('اشتراک Web Push لغو شد.');
+    } catch (err) {
+      setPushMessage(err instanceof Error ? err.message : 'لغو ناموفق بود');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const testPush = async () => {
+    setPushLoading(true);
+    setPushMessage('');
+    try {
+      const res = await api.testPush();
+      setPushMessage(`ارسال شد: ${res.sent}، ناموفق: ${res.failed}`);
+    } catch (err) {
+      setPushMessage(err instanceof Error ? err.message : 'ارسال آزمایشی ناموفق بود');
+    } finally {
+      setPushLoading(false);
+    }
+  };
 
   const unread = list.filter((n) => !n.read).length;
   const visible = list
@@ -126,6 +204,28 @@ export function Notifications() {
       </div>
 
       {toast && <div role="status" className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">{toast}</div>}
+
+      <div className="rounded-2xl border border-slate-200 bg-[color:var(--gg-card)] p-4 dark:border-slate-700">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Web Push (اعلان پوش مرورگر)</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{pushSupported ? (pushEnabled ? 'فعال' : 'غیرفعال') : 'توسط این مرورگر پشتیبانی نمی‌شود'}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {pushSupported && (
+              pushEnabled ? (
+                <>
+                  <button onClick={testPush} disabled={pushLoading} className="px-4 py-2.5 rounded-xl text-sm font-medium bg-blue-600 text-white disabled:opacity-50">ارسال آزمایشی</button>
+                  <button onClick={disablePush} disabled={pushLoading} className="px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 disabled:opacity-50">لغو</button>
+                </>
+              ) : (
+                <button onClick={enablePush} disabled={pushLoading} className="px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-600 text-white disabled:opacity-50">فعال‌سازی</button>
+              )
+            )}
+          </div>
+        </div>
+        {pushMessage && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{pushMessage}</p>}
+      </div>
       {error && <div role="alert" className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>}
 
       <div className="flex flex-wrap items-center gap-2">

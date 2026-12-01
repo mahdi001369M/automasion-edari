@@ -7,6 +7,8 @@ export const factories: Factory[] = [
   { id: 'golden', name: 'کارخانه خوراک دام طلایی', nameEn: 'Golden Livestock Feed Factory', color: '#d97706', logo: 'G', employees: 248 },
   { id: 'bamze', name: 'کارخانه خوراک دام بامزه', nameEn: 'Bamze Livestock Feed Factory', color: '#10b981', logo: 'B', employees: 186 },
   { id: 'dairy', name: 'کارخانه فرآورده‌های لبنی بامزه', nameEn: 'Bamze Dairy Products Factory', color: '#3b82f6', logo: 'D', employees: 312 },
+  { id: 'agri', name: 'بخش کشاورزی', nameEn: 'Agriculture Division', color: '#22c55e', logo: 'A', employees: 120 },
+  { id: 'livestock', name: 'بخش دامپروری', nameEn: 'Livestock Division', color: '#a855f7', logo: 'L', employees: 95 },
 ];
 
 export const currentUser = {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, isNetworkError } from './api';
+import { api, isNetworkError, ApiError } from './api';
 
 function readLocal<T>(key: string, initial: T): T {
   try {
@@ -25,6 +25,44 @@ function clearPending(key: string) {
 
 function reportSyncError(message: string) {
   window.dispatchEvent(new CustomEvent('gg-sync-error', { detail: message }));
+}
+
+function mergeItems(base: unknown, ours: unknown, theirs: unknown): unknown[] {
+  const baseArr = Array.isArray(base) ? base : [];
+  const oursArr = Array.isArray(ours) ? ours : [];
+  const theirsArr = Array.isArray(theirs) ? theirs : [];
+  const baseMap = new Map(baseArr.map((r: any) => [String(r?.id), r]));
+  const oursMap = new Map(oursArr.map((r: any) => [String(r?.id), r]));
+  const theirsMap = new Map(theirsArr.map((r: any) => [String(r?.id), r]));
+  const allIds = new Set([...oursMap.keys(), ...theirsMap.keys()]);
+  const merged: any[] = [];
+  for (const id of allIds) {
+    const b = baseMap.get(id);
+    const o = oursMap.get(id);
+    const t = theirsMap.get(id);
+    if (o && !t) {
+      if (b && JSON.stringify(o) === JSON.stringify(b)) continue;
+      merged.push(o);
+    } else if (t && !o) {
+      if (b && JSON.stringify(t) === JSON.stringify(b)) continue;
+      merged.push(t);
+    } else if (o && t) {
+      if (!b) { merged.push(t); continue; }
+      const result: any = { ...t };
+      for (const key of Object.keys(o)) {
+        if (key.startsWith('_')) continue;
+        const baseVal = b?.[key];
+        const oursVal = o?.[key];
+        const theirsVal = t?.[key];
+        const oursChanged = JSON.stringify(oursVal) !== JSON.stringify(baseVal);
+        const theirsChanged = JSON.stringify(theirsVal) !== JSON.stringify(baseVal);
+        if (oursChanged && !theirsChanged) result[key] = oursVal;
+      }
+      result.id = id;
+      merged.push(result);
+    }
+  }
+  return merged;
 }
 
 /**
@@ -78,7 +116,13 @@ export function usePersistedState<T>(key: string, initial: T) {
         if (seedable) {
           api.putCollection(key, seed as { id?: string }[]).then((push) => {
             if (alive) lastSynced.current = JSON.stringify(push.items);
-          }).catch(() => { /* آفلاین */ });
+          }).catch((error: unknown) => {
+            if (error instanceof ApiError && error.code === 'version_conflict') {
+              api.getCollection<T>(key).then((res) => {
+                if (alive) { lastSynced.current = JSON.stringify(res.items); setValue(res.items as unknown as T); }
+              }).catch(() => { /* ignore */ });
+            }
+          });
         }
       })
       .catch((error: unknown) => {
@@ -103,6 +147,25 @@ export function usePersistedState<T>(key: string, initial: T) {
       api.putCollection(key, value as { id?: string }[])
         .then((res) => { lastSynced.current = JSON.stringify(res.items); clearPending(key); })
         .catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'version_conflict') {
+            api.getCollection<T>(key).then((res) => {
+              const theirs = res.items as unknown[];
+              let base: unknown = [];
+              try { base = JSON.parse(lastSynced.current || '[]'); } catch { base = []; }
+              const merged = mergeItems(base, value, theirs);
+              api.putCollection(key, merged as { id?: string }[]).then((r) => {
+                lastSynced.current = JSON.stringify(r.items);
+                setValue(r.items as unknown as T);
+                clearPending(key);
+                reportSyncError('تعارض نسخه: تغییرات شما با دادهٔ سرور ادغام شد.');
+              }).catch(() => {
+                lastSynced.current = JSON.stringify(theirs);
+                setValue(theirs as unknown as T);
+                reportSyncError('تعارض نسخه: داده‌ها از سرور بازخوانی شدند.');
+              });
+            }).catch(() => { /* ignore */ });
+            return;
+          }
           savePending(key, value);
           if (!isNetworkError(error) && error instanceof Error) reportSyncError(error.message);
         });
@@ -117,7 +180,11 @@ export function usePersistedState<T>(key: string, initial: T) {
       if (!pending) return;
       api.putCollection(key, pending as { id?: string }[])
         .then((res) => { lastSynced.current = JSON.stringify(res.items); clearPending(key); })
-        .catch(() => { /* بعداً */ });
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'version_conflict') {
+            api.getCollection<T>(key).then((res) => { lastSynced.current = JSON.stringify(res.items); setValue(res.items as unknown as T); clearPending(key); }).catch(() => { /* ignore */ });
+          }
+        });
     };
     window.addEventListener('online', flush);
     const interval = window.setInterval(flush, 60_000);

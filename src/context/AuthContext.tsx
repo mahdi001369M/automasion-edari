@@ -9,7 +9,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   loading: boolean;
   mustChangePassword: boolean;
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; mfaRequired?: boolean; mfaToken?: string }>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   hasPermission: (permission: string) => boolean;
@@ -91,6 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     try {
       const res = await api.login(email, password);
+      if (res.mfaRequired) {
+        return { ok: false, mfaRequired: true, mfaToken: res.mfaToken, error: 'کد احراز هویت دومرحله‌ای را وارد کنید' };
+      }
       const nextUser = toAppUser(res.user);
       setUser(nextUser);
       setPermissions(res.user.permissions ?? []);

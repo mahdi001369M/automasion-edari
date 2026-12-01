@@ -1,4 +1,4 @@
-export type FactoryId = 'golden' | 'bamze' | 'dairy';
+export type FactoryId = 'golden' | 'bamze' | 'dairy' | 'agri' | 'livestock';
 
 export interface Factory {
   id: FactoryId;

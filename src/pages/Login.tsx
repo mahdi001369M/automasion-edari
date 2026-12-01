@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Lock, Mail, Eye, EyeOff, Shield, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../lib/api';
 
 export function Login() {
   const navigate = useNavigate();
@@ -12,6 +13,8 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
 
   if (loading) {
     return (
@@ -34,6 +37,18 @@ export function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (mfaToken) {
+      if (!mfaCode.trim()) { setError('کد MFA را وارد کنید'); return; }
+      setBusy(true);
+      try {
+        await api.mfaVerify(mfaToken, mfaCode);
+        const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname || '/';
+        navigate(from, { replace: true });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'کد MFA نادرست است');
+      } finally { setBusy(false); }
+      return;
+    }
     if (!email.trim() || !password.trim()) {
       setError('لطفاً ایمیل و رمز عبور را وارد کنید');
       return;
@@ -41,6 +56,11 @@ export function Login() {
     setBusy(true);
     const result = await login(email, password);
     setBusy(false);
+    if (result.mfaRequired && result.mfaToken) {
+      setMfaToken(result.mfaToken);
+      setError('');
+      return;
+    }
     if (result.ok) {
       const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname || '/';
       navigate(from, { replace: true });
@@ -103,6 +123,24 @@ export function Login() {
                 </button>
               </div>
             </div>
+
+            {mfaToken && (
+              <div>
+                <label className="text-sm text-slate-300 mb-1.5 block" htmlFor="login-mfa">کد احراز هویت دومرحله‌ای</label>
+                <input
+                  id="login-mfa"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  placeholder="123456"
+                  maxLength={8}
+                  className="w-full px-4 py-3 rounded-xl bg-[color:var(--gg-card)]/10 border border-white/20 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 text-center tracking-widest"
+                />
+                <p className="text-xs text-slate-400 mt-1 text-center">یا یکی از کدهای پشتیبان را وارد کنید</p>
+              </div>
+            )}
 
             {error && <p role="alert" className="text-sm text-red-400 text-center">{error}</p>}
 

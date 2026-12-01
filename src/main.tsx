@@ -10,7 +10,7 @@ createRoot(document.getElementById('root')!).render(
 )
 
 // نسخه نصب‌شدنی روی گوشی و رایانه (PWA) با پوسته آفلاین
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* ثبت نشد */ })
   })
