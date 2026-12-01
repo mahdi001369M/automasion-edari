@@ -12,6 +12,7 @@ import {
   Crown, Network, Map, LayoutGrid, GraduationCap
 } from 'lucide-react';
 import { enterpriseModules } from '../../data/enterpriseModules';
+import { trainingFor } from '../../lib/training';
 
 type MenuItem = { path: string; label: string; icon: typeof Mail; requires?: string };
 
@@ -202,6 +203,7 @@ export function Sidebar() {
                     ${sidebarCollapsed ? 'justify-center' : ''}
                     ${active ? 'gg-sidebar-link-active shadow-inner' : 'gg-sidebar-link'}`}
                   title={sidebarCollapsed ? item.label : undefined}
+                  data-help={`${item.label} — ${trainingFor(item.path).purpose}`}
                 >
                   {active && <span className="absolute inset-y-1.5 right-0 w-[3px] rounded-full bg-[color:var(--gg-sidebar-active)]" aria-hidden />}
                   <Icon size={19} className="shrink-0" aria-hidden />

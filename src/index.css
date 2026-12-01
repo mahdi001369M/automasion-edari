@@ -289,3 +289,13 @@ textarea::placeholder {
 @media (prefers-contrast: more) {
   body { text-rendering: optimizeLegibility; }
 }
+
+/* حالت راهنمای آموزش: در این حالت هر دکمه/فیلد قابل توضیح با کادر نقطه‌چین مشخص می‌شود */
+body[data-help-mode='on'] [data-help],
+body[data-help-mode='on'] main input,
+body[data-help-mode='on'] main select,
+body[data-help-mode='on'] main textarea,
+body[data-help-mode='on'] main button:not([data-help-ignore] button) {
+  outline: 1.5px dashed rgba(217, 119, 6, 0.75);
+  outline-offset: 2px;
+}

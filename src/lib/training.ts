@@ -1,3 +1,5 @@
+import { enterpriseModules } from '../data/enterpriseModules';
+
 export interface TrainingStep {
   title: string;
   text: string;
@@ -7,6 +9,12 @@ export interface TrainingStep {
 export interface TrainingContent {
   key: string;
   title: string;
+  /** تصویر واقعی صفحه (اسکرین‌شات) یا تصویر بارگذاری‌شده توسط مدیر */
+  image?: string;
+  /** ویدئوی آموزشی اختیاری (mp4/webm یا لینک یوتیوب/آپارات) */
+  video?: string;
+  /** پرسش‌های پرتکرار */
+  faqs?: { question: string; answer: string }[];
   purpose: string;
   audience: string;
   whenToUse: string;
@@ -131,18 +139,100 @@ export const trainingRegistry: Record<string, TrainingContent> = {
   '/system': base('/system', 'کنترل سیستم', 'نظارت بر سلامت سیستم.', 'مدیران', 'برای نظارت.', [], ['صفحه را باز کنید.', 'وضعیت را ببینید.'], 'مثال: بررسی DB.', '—', '—', ['—'], ['—'], []),
   '/dashboard/factory': base('/dashboard/factory', 'داشبورد کارخانه', 'وضعیت یک کارخانه.', 'مدیران', 'برای نظارت بر کارخانه.', [], ['کارخانه را انتخاب کنید.', 'شاخص‌ها را ببینید.'], 'مثال: کارخانه طلایی.', '—', '—', ['—'], ['—'], []),
   '/dashboard/ceo': base('/dashboard/ceo', 'داشبورد مدیرعامل', 'نمای کل گروه.', 'مدیرعامل', 'برای نظارت کلان.', [], ['صفحه را باز کنید.', 'شاخص‌ها را ببینید.'], 'مثال: وضعیت گروه.', '—', '—', ['—'], ['—'], []),
+  '/training': base('/training', 'مرکز آموزش', 'همهٔ آموزش‌ها، پیشرفت شما و (برای مدیران) ویرایش آموزش هر صفحه.', 'همه کاربران و مدیران', 'هر زمان که با بخشی از سامانه آشنا نیستید.', [
+    { name: 'همهٔ آموزش‌ها', desc: 'فهرست آموزش همهٔ صفحات با جستجو' },
+    { name: 'پیشرفت من', desc: 'وضعیت تکمیل‌شدن آموزش‌ها' },
+    { name: 'مدیریت آموزش‌ها', desc: 'ویرایش متن، تصویر، ویدئو و مراحل تور (فقط مدیر)' },
+  ], ['آموزش مربوط به صفحهٔ موردنظر را جستجو کنید.', 'روی «رفتن به صفحه» بزنید.', 'در پایین همان صفحه، آموزش را بخوانید و «یاد گرفتم» را بزنید.'], 'مثال: کارمند جدید پیش از ثبت اولین نامه، آموزش دبیرخانه را می‌بیند.', 'از تب «پیشرفت من».', 'مدیر می‌تواند از تب «مدیریت آموزش‌ها» متن یا تصویر را تغییر دهد.', ['برای دیدن تب مدیریت باید نقش مدیر داشته باشید.'], ['با حساب مدیر وارد شوید.'], [
+    { title: 'آموزش‌ها', text: 'همهٔ صفحات سامانه اینجا فهرست شده‌اند؛ با کادر جستجو سریع پیدا کنید.', selector: '#main-content' },
+    { title: 'پیشرفت', text: 'با انتخاب «پیشرفت من» می‌بینید کدام آموزش‌ها را کامل کرده‌اید (ذخیره‌شده در پروفایل شما).', selector: '#training-tabs' },
+    { title: 'مدیریت', text: 'مدیر می‌تواند تصویر واقعی، ویدئو و متن هر آموزش را ویرایش کند و گزارش پیشرفت کاربران را ببیند.', selector: '#training-tabs' },
+  ]),
 };
 
 export function trainingFor(pathname: string): TrainingContent {
   if (trainingRegistry[pathname]) return trainingRegistry[pathname];
   // enterprise modules generic
-  return base(pathname, 'ماژول سازمانی', 'مدیریت اطلاعات این بخش.', 'کاربران مجاز', 'برای ثبت و پیگیری.', [
+  const generic = base(pathname, 'ماژول سازمانی', 'مدیریت اطلاعات این بخش.', 'کاربران مجاز', 'برای ثبت و پیگیری.', [
     { name: 'جدید', desc: 'ثبت رکورد جدید' },
     { name: 'ویرایش', desc: 'ویرایش رکورد' },
     { name: 'حذف', desc: 'حذف رکورد' },
-  ], ['روی «جدید» کلیک کنید.', 'فرم را پر کنید.', 'ذخیره کنید.'], 'مثال: ثبت یک رکورد.', 'از جستجو.', 'با دکمه ویرایش/حذف.', ['فیلد الزامی خالی.'], ['فیلدها را کامل کنید.'], []);
+  ], ['روی «جدید» کلیک کنید.', 'فرم را پر کنید.', 'ذخیره کنید.'], 'مثال: ثبت یک رکورد.', 'از جستجو.', 'با دکمه ویرایش/حذف.', ['فیلد الزامی خالی.'], ['فیلدها را کامل کنید.'], [
+    { title: 'محتوای این صفحه', text: 'این صفحه برای «مدیریت اطلاعات این بخش» است. با دکمهٔ «جدید» یک رکورد بسازید.', selector: '#main-content' },
+    { title: 'منوی کنار صفحه', text: 'با منوی سمت راست بین بخش‌های سامانه جابه‌جا شوید. عنوان هر بخش، کاربرد آن را نشان می‌دهد.', selector: 'nav' },
+    { title: 'راهنمای همیشه‌در‌دسترس', text: 'در پایین هر صفحه همین بخش آموزش وجود دارد؛ می‌توانید دوباره بخوانید یا «یاد گرفتم» را بزنید.', selector: '#training-guide' },
+  ]);
+  if (!generic.image) generic.image = trainingImagePath(pathname);
+  return generic;
 }
 
 export function allTrainingKeys(): string[] {
   return Object.keys(trainingRegistry);
+}
+
+/** نامک (slug) پایدار برای هر مسیر؛ برای نام فایل تصویر و شناسهٔ آموزش */
+export function trainingSlug(key: string): string {
+  if (key === '/') return 'dashboard';
+  return key.replace(/^\//, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'page';
+}
+
+/** مسیر تصویر واقعی صفحه در پوشهٔ public/training */
+export function trainingImagePath(key: string): string {
+  return `/training/${trainingSlug(key)}.png`;
+}
+
+// ماژول‌های سازمانی هم آموزش اختصاصی می‌گیرند (عنوان/توضیح/مراحل از خود ماژول)
+for (const module of enterpriseModules) {
+  if (trainingRegistry[module.path]) continue;
+  trainingRegistry[module.path] = base(
+    module.path,
+    module.title,
+    module.description || module.subtitle,
+    'کاربران مجاز این ماژول',
+    'برای ثبت، پیگیری و گزارش‌گیری اطلاعات این بخش.',
+    [
+      { name: 'جدید', desc: 'ثبت رکورد جدید در این ماژول' },
+      { name: 'ویرایش', desc: 'تغییر اطلاعات رکورد انتخاب‌شده' },
+      { name: 'حذف', desc: 'حذف رکورد (با تأیید)' },
+      { name: 'خروجی', desc: 'دریافت فایل Excel/PDF' },
+    ],
+    module.steps?.length ? module.steps : ['روی «جدید» کلیک کنید.', 'فیلدهای فرم را کامل کنید.', 'ذخیره کنید.'],
+    module.guides?.[0]?.items?.[0] || `مثال: ثبت یک رکورد در «${module.title}».`,
+    'از کادر جستجو و فیلترهای بالای جدول استفاده کنید.',
+    'با دکمه‌های ویرایش/حذف در هر ردیف جدول.',
+    ['فیلد الزامی خالی مانده است.', 'تاریخ یا مبلغ نامعتبر وارد شده است.'],
+    ['پیام خطای زیر فرم را بخوانید و همان فیلد را اصلاح کنید.', 'در صورت تکرار، از مدیر سیستم کمک بگیرید.'],
+  );
+}
+
+const DEFAULT_TOUR: TrainingStep[] = [
+  { title: 'این صفحه چه کاری می‌کند؟', text: 'این بخش برای مدیریت و پیگیری اطلاعات همین قسمت از سامانه است. ابتدا هدف صفحه را از پایین صفحه بخوانید.', selector: '#main-content' },
+  { title: 'منوی کنار صفحه', text: 'با منوی سمت راست بین بخش‌ها جابه‌جا شوید؛ با روشن‌کردن «حالت راهنما»، کاربرد هر بخش با بردن نشانگر نمایش داده می‌شود.', selector: 'nav' },
+  { title: 'راهنمای پایین صفحه', text: 'در پایین هر صفحه، آموزش کامل ۱۲ مرحله‌ای، مثال واقعی و رفع خطا وجود دارد. با «یاد گرفتم» پیشرفت شما ثبت می‌شود.', selector: '#training-guide' },
+];
+
+// تصویر و تور هر صفحه به‌صورت پیش‌فرض تعیین می‌شود؛ مدیر می‌تواند از مرکز آموزش
+// تصویر واقعی، ویدئو یا مراحل تور را برای هر صفحه جایگزین کند.
+for (const [key, content] of Object.entries(trainingRegistry)) {
+  if (!content.image) content.image = trainingImagePath(key);
+  if (!content.tour.length) content.tour = DEFAULT_TOUR.map((step) => ({ ...step }));
+  for (const step of content.tour) {
+    if (!step.selector) step.selector = '#main-content';
+  }
+}
+
+/** ادغام محتوای پیش‌فرض با بازنویسی ذخیره‌شده در سرور */
+export function mergeTraining(baseContent: TrainingContent, override?: Partial<TrainingContent> | null): TrainingContent {
+  if (!override) return baseContent;
+  return {
+    ...baseContent,
+    ...override,
+    key: baseContent.key,
+    buttons: Array.isArray(override.buttons) ? override.buttons : baseContent.buttons,
+    steps: Array.isArray(override.steps) && override.steps.length ? override.steps : baseContent.steps,
+    commonErrors: Array.isArray(override.commonErrors) ? override.commonErrors : baseContent.commonErrors,
+    troubleshooting: Array.isArray(override.troubleshooting) ? override.troubleshooting : baseContent.troubleshooting,
+    tour: Array.isArray(override.tour) ? override.tour : baseContent.tour,
+    faqs: Array.isArray(override.faqs) ? override.faqs : baseContent.faqs,
+  };
 }

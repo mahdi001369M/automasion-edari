@@ -117,6 +117,19 @@ export const SCHEMA_STATEMENTS = [
     label TEXT, created_by TEXT, created_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_ip_allowlist_org ON ip_allowlist (org_id)`,
+  // آموزش: محتوای بازنویسی‌شده توسط مدیر برای هر صفحه (تصویر، ویدئو، متن)
+  `CREATE TABLE IF NOT EXISTS training_content (
+    org_id TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL,
+    updated_by TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (org_id, key)
+  )`,
+  // آموزش: پیشرفت هر کاربر در هر صفحه
+  `CREATE TABLE IF NOT EXISTS training_progress (
+    org_id TEXT NOT NULL, account_id TEXT NOT NULL, key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'completed', completed_at TEXT, updated_at TEXT NOT NULL,
+    PRIMARY KEY (org_id, account_id, key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_training_progress_account ON training_progress (org_id, account_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_training_progress_key ON training_progress (org_id, key)`,
   // MFA pending tokens (مرحلهٔ دوم ورود)
   `CREATE TABLE IF NOT EXISTS mfa_pending (
     token TEXT PRIMARY KEY, account_id TEXT NOT NULL,

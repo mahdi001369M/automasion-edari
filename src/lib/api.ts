@@ -1,6 +1,7 @@
 // لایه ارتباط با سرور: احراز هویت، داده‌ها، فایل، گردش کار و گزارش‌ها
 import type { OrgPolicy, ThemeState } from './theme';
 import type { AiModelOption } from './ai-models';
+import type { TrainingContent } from './training';
 // فهرست مدل‌ها در ai-models.ts نگهداری می‌شود تا worker و فرانت یک منبع داشته باشند
 export type { AiModelOption };
 export interface ApiUser {
@@ -236,7 +237,39 @@ export const api = {
   settings: () => request<{ settings: Record<string, string> }>('/settings'),
   saveSettings: (settings: Record<string, string>) =>
     request<{ ok: true }>('/settings', { method: 'PUT', body: { settings } }),
+
+  training: () => request<TrainingSnapshot>('/training'),
+  saveTrainingProgress: (key: string, status: 'started' | 'completed' = 'completed') =>
+    request<{ key: string; completed: number }>('/training/progress', { method: 'POST', body: { key, status } }),
+  resetTrainingProgress: (key: string) =>
+    request<{ key: string }>('/training/progress', { method: 'POST', body: { key, reset: true } }),
+  trainingProgressReport: () =>
+    request<{ items: TrainingUserProgress[] }>('/training/admin/progress'),
+  saveTrainingContent: (key: string, content: Partial<TrainingContent>) =>
+    request<{ key: string; content: Partial<TrainingContent> }>(`/training/${encodeURIComponent(key)}`, { method: 'PUT', body: { content } }),
+  resetTrainingContent: (key: string) =>
+    request<{ key: string; reset: true }>(`/training/${encodeURIComponent(key)}`, { method: 'DELETE' }),
 };
+
+export interface TrainingOverride {
+  key: string;
+  data: Partial<TrainingContent>;
+  updatedAt: string;
+}
+
+export interface TrainingSnapshot {
+  overrides: TrainingOverride[];
+  progress: { key: string; status: string; completed_at?: string | null }[];
+  stats: { key: string; completed: number }[] | null;
+}
+
+export interface TrainingUserProgress {
+  name: string;
+  email: string;
+  completed: number;
+  keys: string[];
+  lastAt: string;
+}
 
 export interface WorkflowTask {
   id: string;

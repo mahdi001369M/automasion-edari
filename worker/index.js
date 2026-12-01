@@ -510,6 +510,56 @@ async function setSetting(env, key, value) {
   ).bind(ORG_ID, key, String(value), nowIso()).run();
 }
 
+/* -------------------------------- آموزش -------------------------------- */
+
+const TRAINING_TEXT_FIELDS = ['title', 'purpose', 'audience', 'whenToUse', 'example', 'findData', 'editDelete'];
+const TRAINING_LIST_FIELDS = ['steps', 'commonErrors', 'troubleshooting'];
+
+function safeMediaUrl(value) {
+  const url = typeof value === 'string' ? value.trim().slice(0, 500) : '';
+  if (!url) return '';
+  if (url.startsWith('/api/files/') || url.startsWith('/training/') || url.startsWith('data:image/')) return url;
+  if (/^https:\/\//i.test(url)) return url;
+  return '';
+}
+
+function cleanTrainingContent(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const clean = {};
+  for (const field of TRAINING_TEXT_FIELDS) {
+    if (field in input) clean[field] = String(input[field] ?? '').slice(0, 3000).trim();
+  }
+  for (const field of TRAINING_LIST_FIELDS) {
+    if (Array.isArray(input[field])) {
+      clean[field] = input[field].filter((v) => typeof v === 'string')
+        .slice(0, 40).map((v) => v.slice(0, 800).trim()).filter(Boolean);
+    }
+  }
+  if ('image' in input) clean.image = safeMediaUrl(input.image);
+  if ('video' in input) clean.video = safeMediaUrl(input.video);
+  if (Array.isArray(input.buttons)) {
+    clean.buttons = input.buttons.slice(0, 30).filter((b) => b && typeof b === 'object').map((b) => ({
+      name: String(b.name ?? '').slice(0, 120).trim(),
+      desc: String(b.desc ?? '').slice(0, 600).trim(),
+    })).filter((b) => b.name);
+  }
+  if (Array.isArray(input.faqs)) {
+    clean.faqs = input.faqs.slice(0, 30).filter((f) => f && typeof f === 'object').map((f) => ({
+      question: String(f.question ?? '').slice(0, 300).trim(),
+      answer: String(f.answer ?? '').slice(0, 2000).trim(),
+    })).filter((f) => f.question && f.answer);
+  }
+  if (Array.isArray(input.tour)) {
+    clean.tour = input.tour.slice(0, 40).filter((s) => s && typeof s === 'object').map((s) => ({
+      title: String(s.title ?? '').slice(0, 160).trim(),
+      text: String(s.text ?? '').slice(0, 1200).trim(),
+      selector: typeof s.selector === 'string' ? s.selector.slice(0, 200).trim() : '',
+    })).filter((s) => s.title || s.text);
+  }
+  if (JSON.stringify(clean).length > 30_000) return null;
+  return clean;
+}
+
 /* -------------------------------- records -------------------------------- */
 
 const recordRow = (row) => ({
@@ -941,6 +991,100 @@ async function handleApi(request, env, url) {
     if (error instanceof Response) {
       if (path === '/verify' || path.startsWith('/verify/')) { /* عمومی */ } else return error;
     } else throw error;
+  }
+
+  /* ------------------------------ آموزش ------------------------------ */
+
+  // محتوای آموزش (بازنویسی‌های مدیر) + پیشرفت کاربر جاری
+  if (path === '/training' && method === 'GET' && account) {
+    const { results: overrides } = await env.DB.prepare(
+      'SELECT key, data, updated_at FROM training_content WHERE org_id = ?',
+    ).bind(ORG_ID).all();
+    const { results: progress } = await env.DB.prepare(
+      'SELECT key, status, completed_at, updated_at FROM training_progress WHERE org_id = ? AND account_id = ?',
+    ).bind(ORG_ID, account.id).all();
+    let stats = null;
+    if (isAdmin(account)) {
+      const { results } = await env.DB.prepare(
+        `SELECT key, COUNT(*) AS completed FROM training_progress
+         WHERE org_id = ? AND status = 'completed' GROUP BY key`,
+      ).bind(ORG_ID).all();
+      stats = (results || []).map((r) => ({ key: r.key, completed: r.completed }));
+    }
+    return ok({
+      overrides: (overrides || []).map((row) => ({ key: row.key, data: safeJson(row.data, {}), updatedAt: row.updated_at })),
+      progress: progress || [],
+      stats,
+    });
+  }
+
+  // ثبت پیشرفت آموزش (تکمیل / شروع / بازنشانی)
+  if (path === '/training/progress' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const key = String(body.key || '').slice(0, 200).trim();
+    if (!key) return fail('شناسهٔ آموزش الزامی است.', 400);
+    const now = nowIso();
+    if (body.reset === true) {
+      await env.DB.prepare('DELETE FROM training_progress WHERE org_id = ? AND account_id = ? AND key = ?')
+        .bind(ORG_ID, account.id, key).run();
+    } else {
+      const status = body.status === 'started' ? 'started' : 'completed';
+      await env.DB.prepare(
+        `INSERT INTO training_progress (org_id, account_id, key, status, completed_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(org_id, account_id, key) DO UPDATE SET status = excluded.status,
+           completed_at = COALESCE(excluded.completed_at, training_progress.completed_at), updated_at = excluded.updated_at`,
+      ).bind(ORG_ID, account.id, key, status, status === 'completed' ? now : null, now).run();
+    }
+    const row = await env.DB.prepare(
+      `SELECT COUNT(*) AS c FROM training_progress WHERE org_id = ? AND account_id = ? AND status = 'completed'`,
+    ).bind(ORG_ID, account.id).first();
+    return ok({ key, completed: row?.c ?? 0 });
+  }
+
+  // گزارش پیشرفت کاربران برای مدیر
+  if (path === '/training/admin/progress' && method === 'GET' && account) {
+    if (!isAdmin(account)) return fail('مجوز مشاهدهٔ پیشرفت آموزش کاربران را ندارید.', 403);
+    const { results } = await env.DB.prepare(
+      `SELECT a.name, a.email, p.key, p.status, p.updated_at
+       FROM training_progress p JOIN accounts a ON a.id = p.account_id AND a.org_id = p.org_id
+       WHERE p.org_id = ? ORDER BY p.updated_at DESC LIMIT 2000`,
+    ).bind(ORG_ID).all();
+    const byUser = new Map();
+    for (const row of results || []) {
+      if (!byUser.has(row.email)) {
+        byUser.set(row.email, { name: row.name, email: row.email, completed: 0, keys: [], lastAt: row.updated_at });
+      }
+      const entry = byUser.get(row.email);
+      if (row.status === 'completed') { entry.completed += 1; entry.keys.push(row.key); }
+      if (row.updated_at > entry.lastAt) entry.lastAt = row.updated_at;
+    }
+    return ok({ items: [...byUser.values()] });
+  }
+
+  // ویرایش/حذف محتوای آموزش توسط مدیر
+  const trainingMatch = path.match(/^\/training\/([^/]+)$/);
+  if (trainingMatch && account) {
+    if (!isAdmin(account)) return fail('مجوز مدیریت آموزش‌ها را ندارید.', 403);
+    let key = trainingMatch[1];
+    try { key = decodeURIComponent(key); } catch { /* نامعتبر */ }
+    key = key.slice(0, 200);
+    if (method === 'PUT') {
+      const body = await request.json().catch(() => ({}));
+      const clean = cleanTrainingContent(body.content ?? body);
+      if (!clean) return fail('محتوای آموزش نامعتبر است.', 400);
+      await env.DB.prepare(
+        `INSERT INTO training_content (org_id, key, data, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(org_id, key) DO UPDATE SET data = excluded.data, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+      ).bind(ORG_ID, key, JSON.stringify(clean), account.id, nowIso()).run();
+      await audit(env, account, 'ویرایش', 'training', key, `ویرایش آموزش «${clean.title || key}»`, null, null, clientIp(request));
+      return ok({ key, content: clean });
+    }
+    if (method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM training_content WHERE org_id = ? AND key = ?').bind(ORG_ID, key).run();
+      await audit(env, account, 'حذف', 'training', key, `بازگردانی آموزش «${key}» به متن پیش‌فرض`, null, null, clientIp(request));
+      return ok({ key, reset: true });
+    }
   }
 
   /* -------------------------- تنظیمات ظاهر -------------------------- */
