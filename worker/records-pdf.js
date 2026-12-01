@@ -8,12 +8,10 @@
 
 import { PDFDocument, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import ArabicShaper from 'arabic-persian-reshaper';
-import bidiFactory from 'bidi-js';
 import fontBase64 from './fonts/vazirmatn-base64.js';
+import { drawVisualText, shapePersian, visualWidth } from './pdf-text.js';
 
-const { PersianShaper } = ArabicShaper;
-const bidi = bidiFactory();
+export { shapePersian };
 
 const PAGE_W = 842;
 const PAGE_H = 595;
@@ -24,12 +22,6 @@ const GOLD = rgb(0.72, 0.55, 0.15);
 const INK = rgb(0.12, 0.13, 0.12);
 const MUTED = rgb(0.45, 0.46, 0.44);
 
-export function shapePersian(text) {
-  const reshaped = PersianShaper.convertArabic(String(text ?? ''));
-  const levels = bidi.getEmbeddingLevels(reshaped, 'rtl');
-  return bidi.getReorderedString(reshaped, levels);
-}
-
 function decodeBase64(base64) {
   const bin = atob(base64);
   const bytes = new Uint8Array(bin.length);
@@ -39,8 +31,8 @@ function decodeBase64(base64) {
 
 function truncate(font, text, size, maxWidth) {
   let value = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (font.widthOfTextAtSize(shapePersian(value), size) <= maxWidth) return value;
-  while (value.length > 1 && font.widthOfTextAtSize(shapePersian(`${value}…`), size) > maxWidth) {
+  if (visualWidth(font, value, size) <= maxWidth) return value;
+  while (value.length > 1 && visualWidth(font, `${value}…`, size) > maxWidth) {
     value = value.slice(0, -1);
   }
   return `${value}…`;
@@ -78,9 +70,8 @@ export async function buildRecordsPdf(input) {
 
   const drawText = (target, text, x, yPos, size, color, maxWidth) => {
     const value = maxWidth ? truncate(font, text, size, maxWidth) : String(text ?? '');
-    const shaped = shapePersian(value);
-    const width = font.widthOfTextAtSize(shaped, size);
-    target.drawText(shaped, { x: x + maxWidth - width, y: yPos, size, font, color });
+    const width = visualWidth(font, value, size);
+    drawVisualText(target, value, maxWidth ? x + maxWidth - width : x, yPos, { size, font, color });
   };
 
   const newPage = () => {

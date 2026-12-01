@@ -254,28 +254,51 @@ export function printHtml(title: string, bodyHtml: string) {
 <head>
 <meta charset="utf-8" />
 <title>${title}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
 <style>
   * { box-sizing: border-box; }
-  body { font-family: Tahoma, 'Vazirmatn', sans-serif; color: #1e293b; margin: 0; padding: 24px 28px; font-size: 11pt; }
-  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #059669; padding-bottom: 12px; margin-bottom: 18px; }
-  .brand { font-size: 14pt; font-weight: bold; color: #047857; }
-  .sub { font-size: 9pt; color: #64748b; margin-top: 4px; }
-  h1 { font-size: 13pt; margin: 0 0 14px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { border: 1px solid #e2e8f0; padding: 7px 10px; text-align: right; font-size: 9.5pt; }
-  th { background: #f8fafc; color: #475569; font-weight: 600; }
-  .foot { margin-top: 26px; border-top: 1px dashed #cbd5e1; padding-top: 8px; font-size: 8pt; color: #94a3b8; text-align: center; }
-  .verify { margin-top: 18px; border: 1px dashed #059669; border-radius: 8px; padding: 10px 14px; font-size: 9pt; color: #065f46; }
+  :root { --ink: #1b2a20; --muted: #6b7a6d; --line: #dfe7dc; --green: #163c26; --gold: #d49b41; --paper: #fbfcf9; }
+  html { direction: rtl; }
+  body {
+    font-family: 'Vazirmatn', 'IRANSans', Tahoma, system-ui, sans-serif;
+    color: var(--ink); margin: 0; padding: 0; font-size: 10.5pt; line-height: 1.85;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .head {
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    background: var(--green); color: #fff; border-radius: 10px; padding: 14px 18px; margin-bottom: 4px;
+  }
+  .head .brand { font-size: 13pt; font-weight: 800; color: var(--gold); letter-spacing: 0.08em; }
+  .head .sub { font-size: 8pt; color: #dfe9df; margin-top: 2px; }
+  .head .stamp { font-size: 8.5pt; color: #e6ede6; text-align: left; }
+  .rule { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #d49b41, #f0cd8a, #d49b41); margin: 0 0 20px; }
+  h1 { font-size: 14pt; font-weight: 800; color: var(--green); margin: 0 0 6px; }
+  h2 { font-size: 11pt; color: var(--green); margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--gold); }
+  p { margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-variant-numeric: tabular-nums; }
+  thead { display: table-header-group; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: right; font-size: 9pt; vertical-align: top; }
+  th { background: var(--green); color: #fff; font-weight: 700; font-size: 9pt; }
+  tbody tr:nth-child(even) td { background: #f4f8f3; }
+  tr { break-inside: avoid; }
+  .verify { margin-top: 18px; border: 1px dashed var(--gold); border-radius: 10px; padding: 10px 14px; font-size: 9pt; color: #5c4713; background: #fdf8ec; }
+  .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 22px; }
+  .sign div { border: 1px dashed var(--line); border-radius: 8px; min-height: 68px; padding: 8px; font-size: 8.5pt; color: var(--muted); }
+  .foot { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 8pt; color: var(--muted); text-align: center; }
+  @page { size: A4; margin: 14mm 12mm; }
 </style>
 </head>
 <body>
   <div class="head">
     <div>
-      <div class="brand">گروه صنعتی GOLDEN GROUP</div>
-      <div class="sub">سامانه جامع اتوماسیون اداری</div>
+      <div class="brand">GOLDEN GROUP</div>
+      <div class="sub">سامانه جامع اتوماسیون اداری — سند رسمی</div>
     </div>
-    <div class="sub">تاریخ چاپ: ${todayFa()}</div>
+    <div class="stamp">تاریخ چاپ: ${todayFa()}</div>
   </div>
+  <div class="rule"></div>
   ${bodyHtml}
   <div class="foot">این سند از سامانه اتوماسیون اداری GOLDEN GROUP چاپ شده است.</div>
 </body>

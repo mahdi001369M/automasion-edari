@@ -4,6 +4,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { buildFormWorkbook, isValidXlsx } from '../worker/form-xlsx.js';
 import { buildDocxFromForm } from '../worker/form-docx.js';
 import { buildPdfFromForm } from '../worker/form-pdf.js';
+import { fieldTypeLabel, formStatusLabel } from '../worker/form-labels.js';
 
 const sampleForm = {
   id: 'f1',
@@ -40,7 +41,7 @@ test('XLSX تولید شده دارای sheetهای Fields و Meta با داده
   const fieldRows = XLSX.default.utils.sheet_to_json(fieldsSheet);
   assert.equal(fieldRows.length, 6, 'باید ۶ ردیف فیلد باشد');
   assert.equal(fieldRows[0]['برچسب'], 'عنوان درخواست');
-  assert.equal(fieldRows[0]['نوع'], 'text');
+  assert.equal(fieldRows[0]['نوع'], 'متن کوتاه', 'نوع فیلد باید با برچسب فارسی نمایش داده شود');
   assert.equal(fieldRows[0]['اجباری'], 'بله');
   assert.equal(fieldRows[2]['اجباری'], 'خیر');
   assert.equal(fieldRows[4]['گزینه‌ها'], 'کالا | خدمات | پیمانکاری');
@@ -89,6 +90,56 @@ test('buildPdfFromForm یک فایل PDF واقعی با متن فارسی می�
   const { PDFDocument } = await import('pdf-lib');
   const doc = await PDFDocument.load(bytes);
   assert.ok(doc.getPageCount() >= 1, 'PDF باید حداقل یک صفحه داشته باشد');
+});
+
+test('خروجی Word راست‌به‌چپ و با فونت فارسی ساخته می‌شود', async () => {
+  const buf = await buildDocxFromForm(sampleForm);
+  const files = unzipSync(buf instanceof Uint8Array ? buf : new Uint8Array(buf));
+  const xml = strFromU8(files['word/document.xml']);
+  assert.ok(xml.includes('<w:bidi/>'), 'پاراگراف‌ها باید راست‌به‌چپ باشند');
+  assert.ok(xml.includes('<w:rtl/>'), 'متن runها باید RTL باشد');
+  assert.ok(xml.includes('<w:bidiVisual/>'), 'جدول‌ها باید راست‌به‌چپ باشند');
+  assert.ok(xml.includes('w:cs="Vazirmatn"'), 'فونت فارسی باید تعیین شده باشد');
+  assert.ok(files['word/styles.xml'], 'بخش styles باید در بسته باشد');
+  assert.ok(files['word/fontTable.xml'], 'بخش fontTable باید در بسته باشد');
+  assert.ok(files['word/footer1.xml'], 'پانوشت باید در بسته باشد');
+  assert.ok(strFromU8(files['word/styles.xml']).includes('Vazirmatn'));
+});
+
+test('خروجی Excel راست‌به‌چپ، فریزشده و با فونت فارسی است', () => {
+  const files = unzipSync(buildFormWorkbook(sampleForm));
+  const sheet = strFromU8(files['xl/worksheets/sheet1.xml']);
+  assert.ok(sheet.includes('rightToLeft="1"'), 'شیت باید RTL باشد');
+  assert.ok(sheet.includes('state="frozen"'), 'سرستون باید فریز شود');
+  assert.ok(sheet.includes('autoFilter'));
+  const styles = strFromU8(files['xl/styles.xml']);
+  assert.ok(styles.includes('Vazirmatn'));
+  assert.ok(styles.includes('readingOrder="2"'));
+});
+
+test('برچسب نوع فیلد و وضعیت در خروجی‌ها فارسی است', () => {
+  assert.equal(fieldTypeLabel('amount'), 'مبلغ');
+  assert.equal(fieldTypeLabel('textarea'), 'متن بلند');
+  assert.equal(fieldTypeLabel('unknown-type'), 'unknown-type');
+  assert.equal(formStatusLabel('published'), 'منتشرشده');
+});
+
+test('PDF فرم بلند چندصفحه‌ای می‌شود و خطا نمی‌دهد', async () => {
+  const longForm = {
+    ...sampleForm,
+    name: 'فرم بلند',
+    description: 'توضیح فرم '.repeat(40),
+    fields: Array.from({ length: 60 }, (_, index) => ({
+      label: `فیلد شمارهٔ ${index + 1} با برچسب طولانی برای آزمون شکستن خط`,
+      type: 'text',
+      required: index % 2 === 0,
+      helpText: 'راهنمای طولانی برای بررسی چیدمان جدول و شکستن خط',
+    })),
+  };
+  const bytes = await buildPdfFromForm(longForm);
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.load(bytes);
+  assert.ok(doc.getPageCount() > 1, 'فرم بلند باید چند صفحه شود');
 });
 
 test('buildPdfFromForm روی فرم بدون فیلد هم کار می‌کند', async () => {

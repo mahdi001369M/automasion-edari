@@ -711,18 +711,74 @@ export function Forms() {
       </Modal>
 
       {/* ---------------- preview ---------------- */}
-      <Modal open={!!previewTarget} title={previewTarget ? `پیش‌نمایش: ${previewTarget.name}` : ''} subtitle="نمای کاربر نهایی" onClose={() => setPreviewTarget(null)} size="lg">
+      <Modal open={!!previewTarget} title={previewTarget ? `پیش‌نمایش: ${previewTarget.name}` : ''} subtitle="کاربرگ رسمی فرم — نمای کاربر نهایی" onClose={() => setPreviewTarget(null)} size="lg">
         {previewTarget && (
-          <div className="space-y-4">
-            {previewTarget.description && <p className="text-xs text-brand-900/55 dark:text-brand-300">{previewTarget.description}</p>}
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {previewTarget.fields.map((f) => (
-                <div key={f.id} className={f.width === 'half' ? 'md:col-span-1' : f.width === 'third' ? 'md:col-span-1' : f.width === 'quarter' ? 'md:col-span-1' : 'md:col-span-2'}>
-                  <Field label={`${f.label}${f.required ? ' *' : ''}`} hint={f.helpText}>
-                    {renderFieldInput(f, true)}
-                  </Field>
+          <div className="overflow-hidden rounded-2xl border border-brand-900/10 bg-white shadow-[0_24px_60px_-38px_rgba(15,35,22,0.65)] dark:border-brand-300/15 dark:bg-brand-950">
+            {/* سربرگ سند */}
+            <div className="relative bg-gradient-to-l from-brand-900 via-brand-800 to-brand-900 px-5 py-4 text-cream-50">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold tracking-[0.32em] text-gold-300">GOLDEN GROUP</div>
+                  <div className="mt-0.5 text-[10px] text-cream-100/70">سامانه جامع اتوماسیون اداری</div>
                 </div>
-              ))}
+                <div className="shrink-0 rounded-lg border border-gold-300/30 bg-white/5 px-2.5 py-1 text-[10px] text-cream-100/85">
+                  کاربرگ رسمی فرم
+                </div>
+              </div>
+              <h3 className="mt-3 truncate text-base font-extrabold sm:text-lg">{previewTarget.name}</h3>
+            </div>
+            <div className="h-1 bg-gradient-to-l from-gold-600 via-gold-400 to-gold-600" />
+
+            <div className="space-y-4 px-5 py-4">
+              {/* شناسنامه */}
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { label: 'نوع فرم', value: previewTarget.isTemplate ? 'الگو' : 'فرم' },
+                  { label: 'نسخه', value: faNum(previewTarget.formVersion) },
+                  { label: 'تعداد فیلد', value: faNum(previewTarget.fields.length) },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-xl border border-brand-900/10 bg-cream-50/60 px-3 py-2 dark:border-brand-300/12 dark:bg-brand-300/6">
+                    <div className="text-[10px] text-brand-900/45 dark:text-brand-300">{item.label}</div>
+                    <div className="mt-0.5 text-xs font-bold text-brand-900 dark:text-cream-50">{item.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              {previewTarget.description && (
+                <p className="rounded-lg bg-brand-900/4 px-3 py-2 text-[11px] leading-6 text-brand-900/60 dark:bg-brand-300/8 dark:text-brand-300">
+                  {previewTarget.description}
+                </p>
+              )}
+
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-gold-500" />
+                <span className="text-xs font-bold text-brand-900 dark:text-cream-50">مشخصات فیلدها</span>
+                <span className="h-px flex-1 bg-gold-500/40" />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+                {previewTarget.fields.map((f) => (
+                  <div
+                    key={f.id}
+                    className={f.width === 'half' ? 'md:col-span-3' : f.width === 'third' ? 'md:col-span-2' : f.width === 'quarter' ? 'md:col-span-2' : 'md:col-span-6'}
+                  >
+                    <Field label={`${f.label}${f.required ? ' *' : ''}`} hint={f.helpText}>
+                      {renderFieldInput(f, true)}
+                    </Field>
+                  </div>
+                ))}
+              </div>
+
+              {previewTarget.fields.length === 0 && (
+                <p className="rounded-xl border border-dashed border-brand-900/15 px-4 py-6 text-center text-xs text-brand-900/45 dark:border-brand-300/15 dark:text-brand-300">
+                  این فرم هنوز فیلدی ندارد.
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t border-dashed border-brand-900/12 px-5 py-3 text-[10px] text-brand-900/45 dark:border-brand-300/12 dark:text-brand-300">
+              <span>تهیه‌شده در سامانه اتوماسیون اداری GOLDEN GROUP</span>
+              <span className="tabular">v{faNum(previewTarget.formVersion)}</span>
             </div>
           </div>
         )}

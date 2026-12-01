@@ -1,12 +1,15 @@
 /**
  * تولید فایل واقعی XLSX از تعریف فرم در مجموعه gg_forms_v1.
  *
- * به‌جای کتابخانهٔ سنگین SheetJS (xlsx)، فایل XLSX (که یک ZIP از XMLهای
- * OOXML است) مستقیماً با `fflate` ساخته می‌شود. این کار اندازهٔ باندل
- * Worker را حدود ۰.۹ مگابایت کاهش می‌دهد.
+ * فایل XLSX (ZIP از XMLهای OOXML) مستقیماً با `fflate` ساخته می‌شود.
+ * برای درستی متن فارسی و ظاهر حرفه‌ای:
+ * - sheetView با rightToLeft و readingOrder راست‌به‌چپ،
+ * - فونت وزیرمتن در styles،
+ * - پهنای ستون‌ها، سطر عنوان فریزشده، حاشیه، رنگ سرستون و ردیف‌های یک‌درمیان.
  */
 
 import { zipSync, strToU8, unzipSync } from 'fflate';
+import { faNumber, fieldDetailText, fieldLimitText, fieldTypeLabel } from './form-labels.js';
 
 /** کاراکترهای نامعتبر XML 1.0 را حذف و کاراکترهای خاص را escape می‌کند. */
 function escXml(s) {
@@ -19,31 +22,96 @@ function escXml(s) {
     .replace(/'/g, '&apos;');
 }
 
-/** ساخت یک سلول (inline string یا عدد). */
-function cell(value, header = false) {
-  const styleAttr = header ? ' s="1"' : '';
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return `<c${styleAttr}><v>${value}</v></c>`;
+const colName = (index) => {
+  let name = '';
+  let value = index;
+  while (value >= 0) {
+    name = String.fromCharCode(65 + (value % 26)) + name;
+    value = Math.floor(value / 26) - 1;
   }
-  return `<c${styleAttr} t="inlineStr"><is><t xml:space="preserve">${escXml(value)}</t></is></c>`;
+  return name;
+};
+
+/** ساخت یک سلول؛ style شمارهٔ سبک در styles.xml است. */
+function cell(value, { ref, style = 0 } = {}) {
+  const refAttr = ref ? ` r="${ref}"` : '';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return `<c${refAttr} s="${style}"><v>${value}</v></c>`;
+  }
+  return `<c${refAttr} s="${style}" t="inlineStr"><is><t xml:space="preserve">${escXml(value)}</t></is></c>`;
 }
 
-/** ساخت یک ردیف. */
-function row(values, header = false) {
-  const cells = values.map((v) => cell(v, header)).join('');
-  return `<row>${cells}</row>`;
-}
+const STYLE = { header: 1, body: 2, zebra: 3, label: 4, value: 5 };
 
-/** ساخت XML یک sheet از آرایهٔ ردیف‌ها (ردیف اول header). */
-function buildSheetXml(headers, dataRows) {
-  const rows = [];
-  rows.push(row(headers, true));
-  dataRows.forEach((r) => rows.push(row(r)));
+/** ساخت XML یک sheet: سرستون + ردیف‌ها، ستون‌ها با پهنای مشخص و جهت راست‌به‌چپ. */
+function buildSheetXml({ headers, rows, widths }) {
+  const total = rows.length + 1;
+  const cols = widths
+    .map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`)
+    .join('');
+
+  const headerRow = `<row r="1" ht="30" customHeight="1">${headers
+    .map((header, index) => cell(header, { ref: `${colName(index)}1`, style: STYLE.header }))
+    .join('')}</row>`;
+
+  const bodyRows = rows
+    .map((values, rowIndex) => {
+      const style = rowIndex % 2 === 1 ? STYLE.zebra : STYLE.body;
+      const rowNumber = rowIndex + 2;
+      const cells = values
+        .map((value, cellIndex) => cell(value, { ref: `${colName(cellIndex)}${rowNumber}`, style }))
+        .join('');
+      return `<row r="${rowNumber}" ht="24" customHeight="1">${cells}</row>`;
+    })
+    .join('\n    ');
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <dimension ref="A1:${colName(Math.max(0, headers.length - 1))}${total}"/>
+  <sheetViews>
+    <sheetView rightToLeft="1" tabSelected="1" workbookViewId="0">
+      <pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>
+    </sheetView>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="20"/>
+  <cols>${cols}</cols>
   <sheetData>
-    ${rows.join('\n    ')}
+    ${headerRow}
+    ${bodyRows}
   </sheetData>
+  <autoFilter ref="A1:${colName(Math.max(0, headers.length - 1))}${total}"/>
+  <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
+</worksheet>`;
+}
+
+/** sheet دوم (شناسنامهٔ فرم) با چیدمان برچسب/مقدار */
+function buildMetaSheetXml(rows) {
+  const cols = '<col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="46" customWidth="1"/>';
+  const headerRow = `<row r="1" ht="28" customHeight="1">${['کلید', 'مقدار']
+    .map((header, index) => cell(header, { ref: `${colName(index)}1`, style: STYLE.header }))
+    .join('')}</row>`;
+  const bodyRows = rows
+    .map(([label, value], index) => {
+      const rowNumber = index + 2;
+      return `<row r="${rowNumber}" ht="24" customHeight="1">`
+        + cell(label, { ref: `A${rowNumber}`, style: STYLE.label })
+        + cell(value, { ref: `B${rowNumber}`, style: STYLE.value })
+        + '</row>';
+    })
+    .join('\n    ');
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews>
+    <sheetView rightToLeft="1" workbookViewId="0"/>
+  </sheetViews>
+  <sheetFormatPr defaultRowHeight="20"/>
+  <cols>${cols}</cols>
+  <sheetData>
+    ${headerRow}
+    ${bodyRows}
+  </sheetData>
+  <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
 </worksheet>`;
 }
 
@@ -80,45 +148,72 @@ const WORKBOOK = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="2">
-    <font><sz val="11"/><name val="Calibri"/></font>
-    <font><b/><sz val="11"/><name val="Calibri"/></font>
+  <fonts count="4">
+    <font><sz val="11"/><color rgb="FF1B2A20"/><name val="Vazirmatn"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Vazirmatn"/></font>
+    <font><b/><sz val="11"/><color rgb="FF163C26"/><name val="Vazirmatn"/></font>
+    <font><sz val="10"/><color rgb="FF6B7A6D"/><name val="Vazirmatn"/></font>
   </fonts>
-  <fills count="3">
+  <fills count="5">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF2E8C9"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF163C26"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF7F2E4"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF4F8F3"/><bgColor indexed="64"/></patternFill></fill>
   </fills>
-  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFD9E2D6"/></left>
+      <right style="thin"><color rgb="FFD9E2D6"/></right>
+      <top style="thin"><color rgb="FFD9E2D6"/></top>
+      <bottom style="thin"><color rgb="FFD9E2D6"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="2">
+  <cellXfs count="6">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/>
+    </xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1" readingOrder="2"/>
+    </xf>
+    <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1" readingOrder="2"/>
+    </xf>
+    <xf numFmtId="0" fontId="3" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1" readingOrder="2"/>
+    </xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1" readingOrder="2"/>
+    </xf>
   </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
 /** ساخت workbook از تعریف فرم و برگرداندن آن به‌صورت Uint8Array. */
 export function buildFormWorkbook(form) {
   if (!form || typeof form !== 'object') throw new Error('داده‌های فرم نامعتبر است.');
 
-  const fields = Array.isArray(form.fields) ? form.fields : [];
+  const fields = (Array.isArray(form.fields) ? form.fields : []).filter((field) => field && typeof field === 'object');
 
   const fieldHeaders = ['ردیف', 'برچسب', 'نوع', 'پهنای ستون', 'اجباری', 'گزینه‌ها', 'حداقل', 'حداکثر', 'فرمول', 'پیشنهاد', 'راهنما'];
-  const fieldRows = fields.map((f, idx) => [
-    idx + 1,
-    String(f.label ?? ''),
-    String(f.type ?? ''),
-    String(f.width ?? ''),
-    f.required ? 'بله' : 'خیر',
-    Array.isArray(f.options) ? f.options.join(' | ') : '',
-    f.validation?.min ?? '',
-    f.validation?.max ?? '',
-    f.formula ?? '',
-    f.placeholder ?? '',
-    f.helpText ?? '',
+  const fieldRows = fields.map((field, index) => [
+    faNumber(index + 1),
+    String(field.label ?? ''),
+    fieldTypeLabel(field.type),
+    String(field.width ?? ''),
+    field.required ? 'بله' : 'خیر',
+    Array.isArray(field.options) ? field.options.join(' | ') : '',
+    field.validation?.min ?? '',
+    field.validation?.max ?? '',
+    field.formula ?? '',
+    field.placeholder ?? '',
+    [field.helpText, fieldLimitText(field), fieldDetailText(field)].filter(Boolean).join(' · ').slice(0, 400),
   ]);
 
-  const metaHeaders = ['کلید', 'مقدار'];
   const metaRows = [
     ['نام فرم', String(form.name ?? '')],
     ['نوع', String(form.type ?? '')],
@@ -133,8 +228,12 @@ export function buildFormWorkbook(form) {
     'xl/_rels/workbook.xml.rels': strToU8(WB_RELS),
     'xl/workbook.xml': strToU8(WORKBOOK),
     'xl/styles.xml': strToU8(STYLES),
-    'xl/worksheets/sheet1.xml': strToU8(buildSheetXml(fieldHeaders, fieldRows)),
-    'xl/worksheets/sheet2.xml': strToU8(buildSheetXml(metaHeaders, metaRows)),
+    'xl/worksheets/sheet1.xml': strToU8(buildSheetXml({
+      headers: fieldHeaders,
+      rows: fieldRows,
+      widths: [7, 26, 16, 12, 10, 24, 9, 9, 24, 20, 34],
+    })),
+    'xl/worksheets/sheet2.xml': strToU8(buildMetaSheetXml(metaRows)),
   };
 
   return zipSync(files, { level: 6 });
