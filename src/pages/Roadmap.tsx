@@ -23,15 +23,21 @@ const modulesSummary: { title: string; icon: typeof Map; ui: State; storage: Sta
     icon: module.icon,
     ui: 'ready' as State,
     storage: 'ready' as State,
-    automation: (module.implExtra?.some((item) => item.state === 'pending') ? 'pending' : 'partial') as State,
-    note: module.implExtra?.map((item) => item.label).join('، ') || 'اتوماسیون اختصاصی این ماژول تعریف نشده است',
+    // اتوماسیون رکوردی: ارسال برای تأیید چندمرحله‌ای و کارتابل از طریق steps هر ماژول
+    automation: (module.steps?.length ? 'ready' : 'partial') as State,
+    note: module.steps?.length
+      ? `گردش تأیید: ${module.steps.join(' ← ')}${module.implExtra?.length ? ` | باقی‌مانده: ${module.implExtra.map((item) => item.label).join('، ')}` : ''}`
+      : 'مراحل گردش کار برای این ماژول تعریف نشده است',
   })),
 ];
 
 const architecture: { title: string; icon: typeof Server; state: State; detail: string }[] = [
   { title: 'سرور مرکزی', icon: Server, state: 'ready', detail: 'Worker + D1 + R2 روی همان محیط انتشار سامانه' },
-  { title: 'Edge Server برای کارخانه‌ها', icon: Cloud, state: 'pending', detail: 'سرویس لبهٔ مستقل و کش محلی پیاده‌سازی نشده است' },
-  { title: 'عملکرد آفلاین عملیات ضروری', icon: HardDrive, state: 'partial', detail: 'تغییر مجموعه‌ها در مرورگر صف می‌شود و پس از اتصال ارسال می‌گردد؛ ورود و برخی گزارش‌ها آفلاین کار نمی‌کنند' },
+  { title: 'Edge Server مستقل برای کارخانه‌ها', icon: Cloud, state: 'partial', detail: 'کش کوتاه‌مدت شاخص‌ها (۴ ثانیه، به‌ازای هر حساب و محدوده) و کش /health فعال است؛ سرور لبهٔ مستقل با پایگاه‌دادهٔ محلی برای هر کارخانه پیاده‌سازی نشده است' },
+  { title: 'عملکرد آفلاین عملیات ضروری', icon: HardDrive, state: 'partial', detail: 'فهرست‌ها و شاخص‌های GET از کش سرویس‌کار و تغییرات در صف محلی نگه داشته می‌شوند؛ ورود آفلاین به‌دلیل امنیت ممکن نیست' },
+  { title: 'بازیابی اسناد در دستیار (RAG)', icon: Route, state: 'ready', detail: 'جست‌وجوی برداری TF-IDF روی اسناد، نامه‌ها، وظایف، جلسات و قراردادها با محدودهٔ دسترسی همان کاربر' },
+  { title: 'گردش تأیید برای همهٔ ماژول‌ها', icon: Route, state: 'ready', detail: 'هر ماژول سازمانی دکمهٔ «ارسال برای تأیید» دارد؛ نمونهٔ گردش کار در کارتابل و وضعیت آن در فهرست ماژول دیده می‌شود' },
+  { title: 'داشبورد مستقل کشاورزی و دامپروری', icon: Map, state: 'ready', detail: 'دو بخش کشاورزی و دامپروری با محدودهٔ دسترسی مستقل، داشبورد اختصاصی و لینک در منوی هلدینگ' },
   { title: 'همگام‌سازی خودکار و مدیریت تعارض', icon: RefreshCcw, state: 'ready', detail: 'ارسال مجدد صف + بررسی نسخه (409) + ادغام هوشمند فیلدی (3-way merge) فعال است' },
   { title: 'ثبت تاریخچهٔ تغییرات', icon: Table2, state: 'ready', detail: 'هر نوشتن در جدول audit_log با کاربر، پیش و پس از تغییر ثبت می‌شود' },
   { title: 'پشتیبان‌گیری و بازیابی', icon: Database, state: 'ready', detail: 'پشتیبان‌گیری دستی/زمان‌بندی‌شده و بازیابی از صفحهٔ پشتیبان‌گیری' },
@@ -46,10 +52,10 @@ const plan: { step: string; state: State; detail: string }[] = [
   { step: '۲. نقشهٔ معماری و وابستگی‌ها', state: 'ready', detail: 'همین صفحه + سند docs/ROADMAP.md' },
   { step: '۳. طراحی UI/UX ماژول‌ها', state: 'ready', detail: 'قالب یکسان فهرست/فیلتر/فرم/گزارش با تم سازمانی' },
   { step: '۴. توسعهٔ هر ماژول', state: 'ready', detail: '۱۷ ماژول رکوردمحور + داشبورد مدیرعامل + مرکز AI + ساختار سازمانی' },
-  { step: '۵. اتصال به سیستم مرکزی', state: 'partial', detail: 'اتصال داده و ذخیره‌سازی انجام شده؛ موتور گردش کار برای ماژول‌های جدید وصل نشده' },
-  { step: '۶. تست امنیت، عملکرد و صحت اطلاعات', state: 'partial', detail: 'تست واحد و بیلد اجرا می‌شود؛ تست بار و نفوذ انجام نشده' },
-  { step: '۷. تست مستقل هر کارخانه', state: 'partial', detail: 'نمای هر کارخانه فعال است؛ سناریوی کامل نقش‌های هر کارخانه آزمایش نشده' },
-  { step: '۸. تست قطع اینترنت و همگام‌سازی', state: 'partial', detail: 'منطق صف و ارسال مجدد وجود دارد؛ تست خودکار قطع/وصل نوشته نشده' },
+  { step: '۵. اتصال به سیستم مرکزی', state: 'ready', detail: 'ذخیره‌سازی در D1 و ارسال برای تأیید چندمرحله‌ای؛ نمونهٔ گردش کار در کارتابل و SLA/ارتقا فعال است' },
+  { step: '۶. تست امنیت، عملکرد و صحت اطلاعات', state: 'partial', detail: 'تست خودکار امنیت (رمز، CIDR، بکاپ رمزنگاری‌شده) و اسکریپت تست بار محلی اضافه شد؛ تست نفوذ حرفه‌ای و بار روی محیط تولید انجام نشده' },
+  { step: '۷. تست مستقل هر کارخانه', state: 'ready', detail: 'سناریوی دسترسی هر کارخانه و بخش (شامل کشاورزی/دامپروری) در tests/role-scope.test.mjs آزمایش می‌شود' },
+  { step: '۸. تست قطع اینترنت و همگام‌سازی', state: 'ready', detail: 'ادغام سه‌طرفهٔ تغییرات و صف آفلاین در tests/offline-merge.test.mjs پوشش داده شده است' },
   { step: '۹. گزارش نهایی و نمایش HTML', state: 'ready', detail: 'همین سامانه در پیش‌نمایش قابل مشاهده است؛ فایل ZIP تحویل داده نشده' },
 ];
 
@@ -158,12 +164,20 @@ export function Roadmap() {
             <li className="flex gap-2"><Timer size={14} className="mt-1 shrink-0 text-brand-600 dark:text-gold-300" aria-hidden /> تاریخچهٔ کامل تغییرات با کاربر عامل و زمان.</li>
           </ul>
         </Card>
+        <Card title="تست و تضمین کیفیت" subtitle="آنچه در هر تغییر اجرا می‌شود">
+          <ul className="space-y-2 text-xs leading-6 text-brand-900/75 dark:text-brand-300">
+            <li>• <span className="font-semibold">npm test</span>: منطق ماژول‌ها، نقش/کارخانه، فرم و خروجی، امنیت، آفلاین/ادغام و آموزش.</li>
+            <li>• <span className="font-semibold">npm run build</span> و <span className="font-semibold">worker:build</span>: سلامت تایپ‌ها و باندل ورکر.</li>
+            <li>• <span className="font-semibold">scripts/load-smoke.mjs</span>: تست بار سبک (RPS و صدک تأخیر) روی محیط محلی.</li>
+            <li className="text-brand-900/50">• تست نفوذ حرفه‌ای و تست بار روی محیط تولید همچنان انجام نشده است.</li>
+          </ul>
+        </Card>
         <Card title="گزارش‌گیری" subtitle="خروجی واقعی">
           <ul className="space-y-2 text-xs leading-6 text-brand-900/75 dark:text-brand-300">
             <li>• هر ماژول خروجی CSV با دادهٔ همان فهرست دارد (Excel آن را می‌خواند).</li>
-            <li>• چاپ/PDF از طریق چاپ سند HTML مستقل انجام می‌شود.</li>
+            <li>• خروجی <span className="font-semibold">PDF رسمی با سربرگ سازمانی</span> در هر ماژول (فارسی/RTL، ساخته‌شده در سرور، بدون دیالوگ چاپ).</li>
+            <li>• چاپ/PDF از طریق چاپ سند HTML مستقل هم در دسترس است.</li>
             <li>• گزارش‌های تجمیعی صفحهٔ «تحلیل و شاخص‌ها» و داشبورد مدیرعامل از دادهٔ سرور ساخته می‌شوند.</li>
-            <li className="text-brand-900/50">• خروجی رسمی PDF با قالب سازمانی (بدون دیالوگ چاپ مرورگر) پیاده‌سازی نشده است.</li>
           </ul>
         </Card>
       </div>

@@ -238,6 +238,14 @@ export const api = {
   saveSettings: (settings: Record<string, string>) =>
     request<{ ok: true }>('/settings', { method: 'PUT', body: { settings } }),
 
+  recordsPdfUrl: (collection: string, options: { title?: string; company?: string; columns?: { key: string; label: string }[] } = {}) => {
+    const qs = new URLSearchParams({ collection });
+    if (options.title) qs.set('title', options.title);
+    if (options.company) qs.set('company', options.company);
+    if (options.columns?.length) qs.set('columns', JSON.stringify(options.columns));
+    return `/api/records-export?${qs.toString()}`;
+  },
+
   training: () => request<TrainingSnapshot>('/training'),
   saveTrainingProgress: (key: string, status: 'started' | 'completed' = 'completed') =>
     request<{ key: string; completed: number }>('/training/progress', { method: 'POST', body: { key, status } }),

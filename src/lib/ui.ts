@@ -27,7 +27,7 @@ function reportSyncError(message: string) {
   window.dispatchEvent(new CustomEvent('gg-sync-error', { detail: message }));
 }
 
-function mergeItems(base: unknown, ours: unknown, theirs: unknown): unknown[] {
+export function mergeItems(base: unknown, ours: unknown, theirs: unknown): unknown[] {
   const baseArr = Array.isArray(base) ? base : [];
   const oursArr = Array.isArray(ours) ? ours : [];
   const theirsArr = Array.isArray(theirs) ? theirs : [];

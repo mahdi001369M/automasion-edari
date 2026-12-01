@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, CheckCircle2, ChevronDown, Clock, Download, Info, Plus, Printer,
+  AlertTriangle, CheckCircle2, ChevronDown, Clock, Download, FileText, Info, Plus, Printer,
   Search, ShieldCheck, Trash2,
 } from 'lucide-react';
 import { Card, EmptyState, StatCard } from '../components/ui/Card';
@@ -28,7 +28,7 @@ const stateMeta: Record<ImplState, { label: string; tone: string }> = {
 };
 
 const baseImpl: ImplItem[] = [
-  { label: 'رابط کاربری', state: 'ready', detail: 'فهرست، جست‌وجو، فیلتر وضعیت، افزودن رکورد، تغییر وضعیت، حذف، خروجی CSV و چاپ' },
+  { label: 'رابط کاربری', state: 'ready', detail: 'فهرست، جست‌وجو، فیلتر وضعیت، افزودن رکورد، تغییر وضعیت، حذف، ارسال برای تأیید، خروجی CSV، PDF رسمی با سربرگ سازمانی و چاپ' },
   { label: 'ذخیره‌سازی', state: 'ready', detail: 'ذخیرهٔ واقعی در D1 از طریق مجموعهٔ records؛ در قطع ارتباط، تغییر در مرورگر صف می‌شود و پس از اتصال ارسال می‌گردد' },
   { label: 'دادهٔ آغازین', state: 'partial', detail: 'رکوردهای نمونه برای نمایش گردش کار؛ با افزودن/ویرایش، دادهٔ عملیاتی جای آن‌ها را می‌گیرد' },
 ];
@@ -163,6 +163,19 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
       filtered.map((row) => config.columns.map((column) => (column.type === 'status' ? statusLabel(String(row[column.key] ?? '')) : row[column.key] ?? ''))),
     );
 
+  const exportPdf = () => {
+    const link = document.createElement('a');
+    link.href = api.recordsPdfUrl(config.collection, {
+      title: config.title,
+      columns: config.columns.map((column) => ({ key: column.key, label: column.label })),
+    });
+    link.download = `gg-${config.id}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    notify('خروجی PDF رسمی با سربرگ سازمانی در حال آماده‌سازی است.');
+  };
+
   const printList = () =>
     printHtml(
       config.title,
@@ -187,6 +200,7 @@ export function EnterpriseModulePage({ moduleId }: { moduleId: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" icon={<Download size={15} />} onClick={exportList}>CSV</Button>
+          <Button variant="secondary" size="sm" icon={<FileText size={15} />} onClick={exportPdf}>PDF رسمی</Button>
           <Button variant="secondary" size="sm" icon={<Printer size={15} />} onClick={printList}>چاپ</Button>
           <Button variant="gold" size="sm" icon={<Plus size={16} />} onClick={openForm}>رکورد جدید</Button>
         </div>

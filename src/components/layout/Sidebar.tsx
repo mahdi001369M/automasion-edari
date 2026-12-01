@@ -9,7 +9,7 @@ import {
   Bell, Search, Brain, Shield, BarChart3, Settings, Workflow,
   Database, Server, ChevronLeft, ChevronRight, Building2,
   LogOut, ClipboardList, Activity, Plug, ShieldCheck, X, Palette,
-  Crown, Network, Map, LayoutGrid, GraduationCap
+  Crown, Network, Map, LayoutGrid, GraduationCap, Sprout, PawPrint
 } from 'lucide-react';
 import { enterpriseModules } from '../../data/enterpriseModules';
 import { trainingFor } from '../../lib/training';
@@ -29,6 +29,8 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
     title: 'هلدینگ',
     items: [
       { path: '/dashboard/ceo', label: 'داشبورد مدیرعامل', icon: Crown },
+      { path: '/dashboard/sector/agri', label: 'داشبورد کشاورزی', icon: Sprout },
+      { path: '/dashboard/sector/livestock', label: 'داشبورد دامپروری', icon: PawPrint },
       { path: '/org', label: 'ساختار سازمانی', icon: Network },
       { path: '/roadmap', label: 'نقشه راه و وضعیت', icon: Map },
     ],

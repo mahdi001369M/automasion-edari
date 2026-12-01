@@ -337,20 +337,41 @@ export const generateBackupCodes = (count = 8) => {
   return codes;
 };
 
-/** بررسی IP در allowlist (خالی = همه مجاز) */
+/** تبدیل IPv4 به عدد ۳۲ بیتی (نامعتبر ⇒ null) */
+const ipv4ToInt = (value) => {
+  const parts = String(value || '').split('.');
+  if (parts.length !== 4) return null;
+  let result = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const octet = Number(part);
+    if (octet > 255) return null;
+    result = result * 256 + octet;
+  }
+  return result >>> 0;
+};
+
+/** بررسی IP در allowlist (خالی = همه مجاز) — پشتیبانی کامل از CIDR نسخهٔ ۴ */
 export const ipAllowed = (ip, allowlist) => {
   if (!Array.isArray(allowlist) || allowlist.length === 0) return true;
-  // ساده: مقایسه exact یا prefix /24
-  const normalized = String(ip || '').trim();
+  const normalized = String(ip || '').trim().replace(/^::ffff:/i, '');
+  const target = ipv4ToInt(normalized);
   for (const entry of allowlist) {
     const cidr = String(entry?.cidr || entry || '').trim();
     if (!cidr) continue;
     if (cidr === normalized) return true;
-    if (cidr.endsWith('.*') && normalized.startsWith(cidr.slice(0, -2))) return true;
-    if (cidr.includes('/') === false && cidr.split('.').length === 3) {
-      // /24 shorthand: 192.168.1
-      if (normalized.startsWith(cidr + '.')) return true;
+    if (cidr.includes('/')) {
+      const [base, bitsRaw] = cidr.split('/');
+      const bits = Number(bitsRaw);
+      const baseInt = ipv4ToInt(base.trim());
+      if (target !== null && baseInt !== null && Number.isInteger(bits) && bits >= 0 && bits <= 32) {
+        const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+        if ((target & mask) === (baseInt & mask)) return true;
+      }
+      continue;
     }
+    if (cidr.endsWith('.*') && normalized.startsWith(cidr.slice(0, -2))) return true;
+    if (cidr.split('.').length === 3 && normalized.startsWith(cidr + '.')) return true;
   }
   return false;
 };

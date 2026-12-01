@@ -14,6 +14,7 @@ import {
 import { buildFormWorkbook } from './form-xlsx.js';
 import { buildDocxFromForm } from './form-docx.js';
 import { buildPdfFromForm } from './form-pdf.js';
+import { buildRecordsPdf } from './records-pdf.js';
 
 const SESSION_COOKIE = 'gg_sid';
 const SESSION_HOURS = 12;
@@ -1235,6 +1236,61 @@ async function handleApi(request, env, url) {
   }
 
   // خروجی فرم به صورت XLSX / DOCX / PDF
+  // خروجی PDF رسمی (سربرگ سازمانی) از رکوردهای هر ماژول
+  if (path === '/records-export' && method === 'GET' && account) {
+    if (!can(account, 'خروجی گرفتن')) return fail('مجوز خروجی گرفتن را ندارید.', 403);
+    const collection = String(url.searchParams.get('collection') || '').trim();
+    if (!/^[a-z0-9_]{2,60}$/i.test(collection)) return fail('مجموعهٔ درخواستی نامعتبر است.', 400);
+    const company = String(url.searchParams.get('company') || 'all').trim();
+    const title = String(url.searchParams.get('title') || 'گزارش رسمی').slice(0, 120);
+    const { results } = await env.DB.prepare(
+      'SELECT id, data FROM records WHERE org_id = ? AND collection = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 3000',
+    ).bind(ORG_ID, collection).all();
+    const rows = (results || [])
+      .map((row) => ({ id: row.id, ...safeJson(row.data, {}) }))
+      .filter((row) => visibleRecord(account, row))
+      .filter((row) => !company || company === 'all' || (row.factoryId || row.company) === company);
+
+    let columns = [];
+    try {
+      const parsed = JSON.parse(url.searchParams.get('columns') || '[]');
+      if (Array.isArray(parsed)) {
+        columns = parsed
+          .filter((column) => column && typeof column === 'object')
+          .slice(0, 12)
+          .map((column) => ({ key: String(column.key ?? '').slice(0, 80), label: String(column.label ?? '').slice(0, 40) }))
+          .filter((column) => column.key && column.label);
+      }
+    } catch { /* ستون‌ها اختیاری است */ }
+    if (!columns.length) {
+      columns = Object.keys(rows[0] || {})
+        .filter((key) => !key.startsWith('_') && key !== 'id')
+        .slice(0, 8)
+        .map((key) => ({ key, label: key }));
+    }
+    if (!columns.length) return fail('برای این مجموعه ستونی برای گزارش وجود ندارد.', 400);
+
+    const bytes = await buildRecordsPdf({
+      title,
+      subtitle: `مجموعهٔ داده: ${collection}`,
+      columns,
+      rows,
+      meta: [
+        `تهیه‌کننده: ${account.name}`,
+        `محدوده: ${company && company !== 'all' ? company : 'همهٔ مجموعه‌ها'}`,
+        `تعداد رکورد: ${rows.length}`,
+      ],
+    });
+    await audit(env, account, 'خروجی', collection, null, `خروجی PDF رسمی «${title}» (${rows.length} رکورد)`, null, null, clientIp(request));
+    return new Response(bytes, {
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': `attachment; filename="gg-${collection}.pdf"`,
+        'cache-control': 'no-store',
+      },
+    });
+  }
+
   if (path === '/export' && method === 'GET' && account) {
     // مجوز خروجی گرفتن: فقط کاربرانی که مجوز دارند
     if (!can(account, 'خروجی گرفتن')) return fail('مجوز خروجی گرفتن را ندارید.', 403);
@@ -1314,6 +1370,10 @@ async function handleApi(request, env, url) {
 
   if (path === '/kpis' && method === 'GET' && account) {
     const from = url.searchParams.get('from');
+    // کش کوتاه‌مدت شاخص‌ها: کلید شامل حساب و محدودهٔ درخواست است تا دادهٔ یک نقش به نقش دیگر نشت نکند
+    const kpiCacheKey = `kpis:${account.id}:${url.searchParams.get('company') || 'all'}:${from || ''}`;
+    const cachedKpis = edgeCacheGet(kpiCacheKey);
+    if (cachedKpis) return ok(cachedKpis);
     const { results } = await env.DB.prepare(
       'SELECT collection, data, company, updated_at FROM records WHERE org_id = ? AND deleted_at IS NULL',
     ).bind(ORG_ID).all();
@@ -1339,7 +1399,7 @@ async function handleApi(request, env, url) {
       ? Math.round(decided.reduce((s, t) => s + (new Date(t.decided_at) - new Date(t.created_at)) / 3600_000, 0) / decided.length)
       : 0;
     const companies = ['golden', 'bamze', 'dairy', 'agri', 'livestock'];
-    return ok({
+    const payload = {
       total: {
         employees: by('gg_employees_v1').length,
         letters: letters.length,
@@ -1392,7 +1452,9 @@ async function handleApi(request, env, url) {
         .map((c) => ({ id: c.id, number: c.number, counterparty: c.counterparty, endDate: c.endDate, status: c.status })),
       recentActivity: await recentAudit(env, account),
       health: await systemHealth(env),
-    });
+    };
+    edgeCacheSet(kpiCacheKey, payload, 4000);
+    return ok(payload);
   }
 
   // وضعیت دستیار: کلید فقط در سرور بررسی می‌شود و هرگز به مرورگر نمی‌رود
