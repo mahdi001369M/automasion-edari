@@ -9,7 +9,7 @@ import {
   Bell, Search, Brain, Shield, BarChart3, Settings, Workflow,
   Database, Server, ChevronLeft, ChevronRight, Building2,
   LogOut, ClipboardList, Activity, Plug, ShieldCheck, X, Palette,
-  Crown, Network, Map, LayoutGrid
+  Crown, Network, Map, LayoutGrid, GraduationCap
 } from 'lucide-react';
 import { enterpriseModules } from '../../data/enterpriseModules';
 
@@ -66,6 +66,7 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
       { path: '/ai', label: 'دستیار هوش مصنوعی', icon: Brain },
       { path: '/forms', label: 'فرم‌ساز', icon: FileText },
       { path: '/reports', label: 'گزارش‌گیری', icon: BarChart3 },
+      { path: '/training', label: 'مرکز آموزش', icon: GraduationCap },
       { path: '/analytics', label: 'تحلیل و شاخص‌ها', icon: Activity },
     ],
   },

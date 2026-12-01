@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { FlaskConical } from 'lucide-react';
 import { sampleDataCount } from '../../lib/ui';
 import { Sidebar } from './Sidebar';
+import { TrainingGuide } from '../TrainingGuide';
 import { Topbar } from './Topbar';
 import { useApp } from '../../context/AppContext';
 import { apiStatus } from '../../lib/api';
@@ -73,6 +74,7 @@ export function Layout() {
           )}
           <main id="main-content" className="py-5 sm:py-7">
             <Outlet />
+            <TrainingGuide />
           </main>
           <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-brand-900/8 py-4 text-[11px] text-brand-900/45 dark:border-brand-300/10 dark:text-brand-300/70">
             <span>© GOLDEN GROUP — سامانه جامع اتوماسیون اداری</span>
