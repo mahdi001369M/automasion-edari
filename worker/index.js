@@ -1094,7 +1094,7 @@ async function handleApi(request, env, url) {
     if (!can(account, 'خروجی گرفتن')) return fail('مجوز خروجی گرفتن را ندارید.', 403);
     const formId = String(url.searchParams.get('id') || '').trim();
     const format = String(url.searchParams.get('format') || '').trim().toLowerCase();
-    if (!formId || !['xlsx', 'docx', 'pdf'].includes(format)) return fail('فرمت یا شناسه نامعتبر است.', 400);
+    if (!formId || !['xlsx', 'docx', 'pdf', 'csv'].includes(format)) return fail('فرمت یا شناسه نامعتبر است.', 400);
     const row = await env.DB.prepare(
       'SELECT data FROM records WHERE org_id = ? AND collection = ? AND id = ? AND deleted_at IS NULL',
     ).bind(ORG_ID, 'gg_forms_v1', formId).first();
@@ -1104,6 +1104,33 @@ async function handleApi(request, env, url) {
     // کلید نسخه: formVersion (با fallback به version)
     const formVersion = Number(form.formVersion ?? form.version ?? 1) || 1;
     form.formVersion = formVersion;
+
+    if (format === 'csv') {
+      const fields = Array.isArray(form.fields) ? form.fields : [];
+      const headers = ['ردیف', 'برچسب', 'نوع', 'پهنای ستون', 'اجباری', 'گزینه‌ها', 'حداقل', 'حداکثر', 'فرمول', 'پیشنهاد', 'راهنما'];
+      const rows = fields.map((f, idx) => [
+        idx + 1,
+        String(f.label ?? ''),
+        String(f.type ?? ''),
+        String(f.width ?? ''),
+        f.required ? 'بله' : 'خیر',
+        Array.isArray(f.options) ? f.options.join(' | ') : '',
+        f.validation?.min ?? '',
+        f.validation?.max ?? '',
+        f.formula ?? '',
+        f.placeholder ?? '',
+        f.helpText ?? '',
+      ]);
+      const csv = toCsv(headers, rows);
+      return new Response(csv, {
+        status: 200,
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': `attachment; filename="form-${formId}-v${formVersion}.csv"`,
+          'cache-control': 'no-store',
+        },
+      });
+    }
 
     if (format === 'xlsx') {
       const buf = buildFormWorkbook(form);
