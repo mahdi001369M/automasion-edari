@@ -212,6 +212,16 @@ export function Backup() {
         </Card>
       </div>
 
+      <Card title="سیاست پشتیبان ۳-۲-۱-۱-۰" subtitle="بررسی وضعیت مطابقت">
+        <ul className="space-y-1.5 text-xs text-brand-900/75 dark:text-brand-300">
+          <li>• ۳ نسخهٔ پشتیبان: {serverBackups.length >= 3 ? '✅' : '⚠️'} ({faNum(serverBackups.length)} نسخه موجود)</li>
+          <li>• ۲ رسانهٔ متفاوت: {config.media === 'هر دو' ? '✅' : '⚠️'} ({config.media})</li>
+          <li>• ۱ نسخهٔ خارج از سایت: نیازمند دانلود و نگهداری جداگانه ⚠️</li>
+          <li>• ۱ نسخهٔ تغییرناپذیر: {serverBackups.some((b) => b.label.includes('رمزگذاری')) ? '✅' : '⚠️'}</li>
+          <li>• ۰ خطای بازیابی: {serverError ? '❌' : '✅'} {serverError || 'بدون خطا'}</li>
+        </ul>
+      </Card>
+
       {serverError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold-600/30 bg-gold-300/20 px-4 py-3 text-sm text-brand-900 dark:border-gold-500/25 dark:bg-gold-500/10 dark:text-gold-300">
           <span className="flex items-center gap-2"><Info size={16} /> {serverError}</span>

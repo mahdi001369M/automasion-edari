@@ -485,6 +485,14 @@ export function Forms() {
               {item.status === 'archived' && <button onClick={() => setStatus(item, 'draft')} className="text-[10px] font-semibold text-slate-700 hover:underline dark:text-slate-300">بازگردانی</button>}
               <button onClick={() => toggleTemplate(item)} className="text-[10px] font-semibold text-violet-700 hover:underline dark:text-violet-300">{item.isTemplate ? 'لغو الگو' : 'ذخیره به‌عنوان الگو'}</button>
               <button onClick={() => startFromTemplate(item)} className="text-[10px] font-semibold text-sky-700 hover:underline dark:text-sky-300">ساخت از این</button>
+              <button onClick={async () => {
+                try {
+                  await api.startApproval('gg_forms_v1', item.id, `تأیید فرم: ${item.name}`, ['مدیر واحد', 'مدیر کارخانه']);
+                  notify(`گردش تأیید برای فرم «${item.name}» آغاز شد.`);
+                } catch (err) {
+                  notify(err instanceof Error ? err.message : 'شروع تأیید ناموفق بود', 'error');
+                }
+              }} className="text-[10px] font-semibold text-emerald-700 hover:underline dark:text-emerald-300">شروع تأیید</button>
             </div>
           </Card>
         ))}

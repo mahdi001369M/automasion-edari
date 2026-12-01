@@ -12,14 +12,16 @@ interface WorkflowItem {
   steps: string[];
   active: number;
   enabled: boolean;
+  slaHours: number;
+  branches?: { from: number; to: number; label?: string }[];
 }
 
 const seed: WorkflowItem[] = [
-  { id: 'w1', name: 'گردش کار نامه', steps: ['ثبت', 'دبیرخانه', 'مدیر', 'کارشناس', 'تأیید', 'بایگانی'], active: 12, enabled: true },
-  { id: 'w2', name: 'درخواست خرید', steps: ['کارمند', 'مدیر واحد', 'مدیر کارخانه', 'مالی', 'بازرگانی', 'تأیید'], active: 8, enabled: true },
-  { id: 'w3', name: 'درخواست مرخصی', steps: ['کارمند', 'مدیر مستقیم', 'منابع انسانی'], active: 5, enabled: true },
-  { id: 'w4', name: 'درخواست تعمیر', steps: ['درخواست‌کننده', 'مدیر واحد', 'IT', 'تکنسین'], active: 3, enabled: true },
-  { id: 'w5', name: 'تأیید قرارداد', steps: ['تهیه‌کننده', 'مدیر واحد', 'حقوقی', 'مالی', 'مدیرعامل'], active: 2, enabled: false },
+  { id: 'w1', name: 'گردش کار نامه', steps: ['ثبت', 'دبیرخانه', 'مدیر', 'کارشناس', 'تأیید', 'بایگانی'], active: 12, enabled: true, slaHours: 48 },
+  { id: 'w2', name: 'درخواست خرید', steps: ['کارمند', 'مدیر واحد', 'مدیر کارخانه', 'مالی', 'بازرگانی', 'تأیید'], active: 8, enabled: true, slaHours: 72 },
+  { id: 'w3', name: 'درخواست مرخصی', steps: ['کارمند', 'مدیر مستقیم', 'منابع انسانی'], active: 5, enabled: true, slaHours: 24 },
+  { id: 'w4', name: 'درخواست تعمیر', steps: ['درخواست‌کننده', 'مدیر واحد', 'IT', 'تکنسین'], active: 3, enabled: true, slaHours: 12 },
+  { id: 'w5', name: 'تأیید قرارداد', steps: ['تهیه‌کننده', 'مدیر واحد', 'حقوقی', 'مالی', 'مدیرعامل'], active: 2, enabled: false, slaHours: 96 },
 ];
 
 export function Workflows() {
@@ -27,7 +29,7 @@ export function Workflows() {
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [viewing, setViewing] = useState<WorkflowItem | null>(null);
-  const [form, setForm] = useState({ name: '', steps: '' });
+  const [form, setForm] = useState({ name: '', steps: '', slaHours: '48' });
   const [deleteTarget, setDeleteTarget] = useState<WorkflowItem | null>(null);
   const [startTarget, setStartTarget] = useState<WorkflowItem | null>(null);
   const [startSubject, setStartSubject] = useState('');
@@ -43,13 +45,13 @@ export function Workflows() {
 
   const openCreate = () => {
     setEditId(null);
-    setForm({ name: '', steps: '' });
+    setForm({ name: '', steps: '', slaHours: '48' });
     setOpen(true);
   };
 
   const openEdit = (workflow: WorkflowItem) => {
     setEditId(workflow.id);
-    setForm({ name: workflow.name, steps: workflow.steps.join(' → ') });
+    setForm({ name: workflow.name, steps: workflow.steps.join(' → '), slaHours: String(workflow.slaHours ?? 48) });
     setViewing(null);
     setOpen(true);
   };
@@ -62,12 +64,13 @@ export function Workflows() {
       notify('حداقل یک مرحله برای گردش کار لازم است.', 'error');
       return;
     }
+    const slaHours = Math.max(1, Number(form.slaHours) || 48);
     if (editId) {
-      setList((prev) => prev.map((workflow) => (workflow.id === editId ? { ...workflow, name: form.name.trim(), steps } : workflow)));
+      setList((prev) => prev.map((workflow) => (workflow.id === editId ? { ...workflow, name: form.name.trim(), steps, slaHours } : workflow)));
       notify('گردش کار ویرایش شد.');
     } else {
       setList((prev) => [
-        { id: `w-${Date.now()}`, name: form.name.trim(), steps, active: 0, enabled: true },
+        { id: `w-${Date.now()}`, name: form.name.trim(), steps, active: 0, enabled: true, slaHours },
         ...prev,
       ]);
       notify('گردش کار جدید ایجاد شد.');
@@ -208,6 +211,14 @@ export function Workflows() {
               <Badge variant="brand">{faNum(viewing.steps.length)} مرحله</Badge>
               <Badge variant="gold">{faNum(viewing.active)} در جریان</Badge>
             </div>
+            <div className="mb-3 flex flex-wrap items-center gap-1.5 rounded-xl bg-brand-900/4 p-3 dark:bg-brand-300/8">
+              {viewing.steps.map((step, index) => (
+                <span key={`flow-${index}`} className="inline-flex items-center gap-1">
+                  <span className="rounded-lg bg-brand-700 px-2 py-1 text-[10px] font-bold text-cream-50">{step}</span>
+                  {index < viewing.steps.length - 1 && <span className="text-brand-600 dark:text-brand-300">→</span>}
+                </span>
+              ))}
+            </div>
             <div className="space-y-2">
               {viewing.steps.map((step, index) => (
                 <div key={`${viewing.id}-${index}`} className="flex items-center gap-3 rounded-xl border border-brand-900/8 p-3 dark:border-brand-300/10">
@@ -226,7 +237,7 @@ export function Workflows() {
               </div>
               <div className="rounded-xl bg-brand-900/4 p-2.5 dark:bg-brand-300/8">
                 <dt className="text-[10px] text-brand-900/45 dark:text-brand-300">مهلت هر مرحله</dt>
-                <dd className="mt-0.5 font-semibold text-brand-900 dark:text-cream-50">{faNum(48)} ساعت</dd>
+                <dd className="mt-0.5 font-semibold text-brand-900 dark:text-cream-50">{faNum(viewing.slaHours ?? 48)} ساعت</dd>
               </div>
             </dl>
           </div>
@@ -240,6 +251,9 @@ export function Workflows() {
           </Field>
           <Field label="مراحل" required hint="مثال: کارمند → مدیر واحد → مالی → تأیید">
             <textarea value={form.steps} onChange={(e) => setForm({ ...form, steps: e.target.value })} className={`${inputClass} h-24 resize-none`} required placeholder="کارمند → مدیر واحد → مالی → تأیید" />
+          </Field>
+          <Field label="مهلت هر مرحله (ساعت)">
+            <input type="number" min={1} value={form.slaHours} onChange={(e) => setForm({ ...form, slaHours: e.target.value })} className={inputClass} />
           </Field>
           <div className="flex items-center gap-3">
             <button type="submit" className={`${primaryButtonClass} flex-1`}>{editId ? 'ذخیره تغییرات' : 'ایجاد گردش کار'}</button>
