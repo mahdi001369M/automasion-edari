@@ -15,6 +15,7 @@ import { buildFormWorkbook } from './form-xlsx.js';
 import { buildDocxFromForm } from './form-docx.js';
 import { buildPdfFromForm } from './form-pdf.js';
 import { buildRecordsPdf } from './records-pdf.js';
+import { startModuleApproval } from './approvals.js';
 
 const SESSION_COOKIE = 'gg_sid';
 const SESSION_HOURS = 12;
@@ -1753,14 +1754,15 @@ async function handleApi(request, env, url) {
     const id = newId('wf-');
     const now = nowIso();
     const slaHours = Number(await getSetting(env, 'sla_hours', '48')) || 48;
-    await env.DB.prepare(
-      `INSERT INTO workflow_instances (id, org_id, workflow_id, workflow_name, subject, data, steps, status, current_step, started_by, started_at, due_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'running', 0, ?, ?, ?)`,
-    ).bind(id, ORG_ID, 'module-approval', 'تأیید رکورد ماژول سازمانی', subject, JSON.stringify(sanitizeData({ collection, recordId, recordTitle: subject, ...(body.data || {}) })),
-      JSON.stringify(steps), account.id, now, slaDueAt(now, slaHours * steps.length)).run();
-    await createTask(env, { id, subject, steps: JSON.stringify(steps) }, 0, account, slaHours);
-    await audit(env, account, 'ایجاد', 'workflow_instances', id, `شروع تأیید رکورد «${subject}»`, null, { collection, recordId, steps }, clientIp(request));
-    return ok({ instanceId: id });
+    // یک گردش تأیید فعال برای هر رکورد؛ ارسال دوباره وظیفهٔ تکراری نمی‌سازد
+    const started = await startModuleApproval(env.DB, {
+      id, orgId: ORG_ID, collection, recordId, subject, steps, data: body.data,
+      accountId: account.id, now, dueAt: slaDueAt(now, slaHours * steps.length),
+    });
+    if (started.existing) return ok({ instanceId: started.instanceId, existing: true });
+    await createTask(env, { id: started.instanceId, subject, steps: JSON.stringify(steps) }, 0, account, slaHours);
+    await audit(env, account, 'ایجاد', 'workflow_instances', started.instanceId, `شروع تأیید رکورد «${subject}»`, null, { collection, recordId, steps }, clientIp(request));
+    return ok({ instanceId: started.instanceId });
   }
 
   // Web Push: کلید عمومی VAPID

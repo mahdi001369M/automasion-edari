@@ -202,6 +202,72 @@ export function evaluateSample(sample: QualitySample, spec: LimitSpec | undefine
   return { result: 'pass', checks, failed, missing };
 }
 
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
+/** ارقام فارسی و لاتین یکسان خوانده می‌شوند */
+const toLatinDigits = (value: string) => String(value ?? '').replace(/[۰-۹]/g, (digit) => String(PERSIAN_DIGITS.indexOf(digit)));
+
+/** شمارهٔ پایانی کد نمونه؛ برای کد نامعتبر null برمی‌گردد */
+export function sampleCodeNumber(code: string): number | null {
+  const match = toLatinDigits(code).match(/(\d+)\s*$/);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+const CODE_SEQUENCE_KEY = 'gg_lims_code_seq_v1';
+
+const safeStorage = (): Storage | null => {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch {
+    return null;
+  }
+};
+
+/** آخرین شمارهٔ کد صادرشده؛ تا کد یک نمونهٔ حذف‌شده دوباره صادر نشود */
+export function issuedSampleSequence(): number {
+  const raw = safeStorage()?.getItem(CODE_SEQUENCE_KEY) ?? '';
+  const parsed = Number(toLatinDigits(raw));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function rememberSampleSequence(value: number): void {
+  try {
+    safeStorage()?.setItem(CODE_SEQUENCE_KEY, String(Math.max(0, Math.round(Number(value) || 0))));
+  } catch {
+    /* حافظهٔ مرورگر در دسترس نیست؛ شماره از فهرست موجود محاسبه می‌شود */
+  }
+}
+
+/**
+ * کد نمونهٔ بعدی = بزرگ‌ترین شمارهٔ موجود (و آخرین شمارهٔ صادرشده) + ۱.
+ * حذف یک نمونه باعث تکرار کد یا استفادهٔ دوباره از کد حذف‌شده نمی‌شود.
+ */
+export function nextSampleCode(
+  samples: { code?: string }[],
+  options: { lastIssued?: number; prefix?: string } = {},
+): string {
+  const prefix = options.prefix ?? 'LAB-';
+  const used = new Set<string>();
+  let max = 0;
+  for (const sample of samples || []) {
+    const raw = String(sample?.code ?? '').trim();
+    if (!raw) continue;
+    used.add(toLatinDigits(raw));
+    const parsed = sampleCodeNumber(raw);
+    if (parsed !== null && parsed > max) max = parsed;
+  }
+  const lastIssued = Math.max(0, Math.round(Number(options.lastIssued) || 0));
+  let next = Math.max(max, lastIssued) + 1;
+  let code = `${prefix}${String(next).padStart(3, '0')}`;
+  while (used.has(code)) {
+    next += 1;
+    code = `${prefix}${String(next).padStart(3, '0')}`;
+  }
+  return code;
+}
+
 export const resultLabels: Record<SampleResult, string> = {
   pending: 'در انتظار آزمون',
   pass: 'قبول',

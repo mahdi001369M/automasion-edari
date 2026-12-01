@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, ClipboardCheck, Download, FlaskConical, Plus, Printer,
   Send, Snowflake, Trash2, XCircle,
@@ -11,8 +11,8 @@ import { exportCsv, faNum, printHtml, todayFa, usePersistedState } from '../lib/
 import { api } from '../lib/api';
 import {
   type LimitSpec, type QualitySample, type SampleResult, type TestKey,
-  defaultLimitSpecs, evaluateSample, resultLabels, retentionDaysLeft, retentionExpiry,
-  retentionState, sampleSeed, specForType,
+  defaultLimitSpecs, evaluateSample, issuedSampleSequence, nextSampleCode, rememberSampleSequence,
+  resultLabels, retentionDaysLeft, retentionExpiry, retentionState, sampleCodeNumber, sampleSeed, specForType,
 } from '../lib/lims';
 
 const factories = ['هلدینگ مرکزی', 'خوراک دام طلایی', 'خوراک دام بامزه', 'لبنی بامزه', 'کشاورزی', 'دامپروری'];
@@ -41,6 +41,15 @@ export function Quality() {
   const [toast, setToast] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [instances, setInstances] = useState<Record<string, string>>({});
+  // ارسال‌های در جریان؛ کلیک سریع پیاپی نباید دو وظیفه بسازد
+  const sendingRef = useRef<Set<string>>(new Set());
+
+  /** نمونه‌ای که گردش تأییدش هنوز در جریان است، دوباره به کارتابل نمی‌رود */
+  const approvalLocked = (sample: QualitySample) => {
+    if (!sample.workflowInstanceId) return false;
+    const status = instances[sample.workflowInstanceId] ?? sample.approvalStatus ?? 'running';
+    return status === 'running';
+  };
 
   const notify = (message: string) => {
     setToast(message);
@@ -107,7 +116,7 @@ export function Quality() {
     const days = Number(String(form.retainDays ?? '').replace(/[^\d]/g, '')) || 0;
     const record: QualitySample = {
       id: `lims-${Date.now()}`,
-      code: `LAB-${faNum(String(samples.length + 1).padStart(3, '0'))}`,
+      code: nextSampleCode(samples, { lastIssued: issuedSampleSequence() }),
       productType: String(form.productType ?? ''),
       product: String(form.product ?? '').trim(),
       batch: String(form.batch ?? '').trim(),
@@ -123,6 +132,7 @@ export function Quality() {
       note: String(form.note ?? '').trim(),
       createdAt: todayFa(),
     };
+    rememberSampleSequence(sampleCodeNumber(record.code) ?? 0);
     setSamples((prev) => [record, ...prev]);
     notify(`نمونهٔ ${record.code} ثبت شد و در انتظار آزمون است.`);
     setOpenSample(false);
@@ -169,6 +179,12 @@ export function Quality() {
   };
 
   const sendForApproval = async (sample: QualitySample) => {
+    if (approvalLocked(sample)) {
+      notify(`${sample.code} قبلاً به کارتابل ارسال شده و گردش تأیید آن در جریان است.`);
+      return;
+    }
+    if (sendingRef.current.has(sample.id)) return;
+    sendingRef.current.add(sample.id);
     setSendingId(sample.id);
     try {
       const res = await api.startApproval(
@@ -185,10 +201,13 @@ export function Quality() {
         for (const inst of list.items || []) map[inst.id] = inst.status;
         setInstances(map);
       }
-      notify('نمونه برای بازبینی کیفیت ارسال شد و در کارتابل قرار گرفت.');
+      notify(res.existing
+        ? `${sample.code} از قبل در کارتابل است؛ وظیفهٔ تکراری ساخته نشد.`
+        : 'نمونه برای بازبینی کیفیت ارسال شد و در کارتابل قرار گرفت.');
     } catch (error) {
       notify(error instanceof Error ? error.message : 'ارسال برای تأیید انجام نشد.');
     } finally {
+      sendingRef.current.delete(sample.id);
       setSendingId(null);
     }
   };
@@ -382,6 +401,7 @@ export function Quality() {
                   {filtered.map((sample) => {
                     const evaluation = evaluateSample(sample, specForType(sample.productType, specs));
                     const approval = sample.workflowInstanceId ? instances[sample.workflowInstanceId] ?? sample.approvalStatus : '';
+                    const approvalSent = approvalLocked(sample);
                     return (
                       <tr key={sample.id} className="border-t border-brand-900/6 align-top dark:border-brand-300/8">
                         <td className="px-3 py-2.5 font-semibold text-brand-900 dark:text-cream-50">{sample.code}</td>
@@ -416,9 +436,9 @@ export function Quality() {
                               <FlaskConical size={15} />
                             </IconButton>
                             <IconButton
-                              label="ارسال برای تأیید"
+                              label={approvalSent ? 'در کارتابل در جریان است' : 'ارسال برای تأیید'}
                               onClick={() => sendForApproval(sample)}
-                              disabled={sendingId === sample.id || sample.result === 'pending'}
+                              disabled={sendingId === sample.id || sample.result === 'pending' || approvalSent}
                             >
                               <Send size={15} />
                             </IconButton>

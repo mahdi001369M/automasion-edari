@@ -94,6 +94,27 @@ test('وضعیت نمونهٔ شاهد شامل نگهداری، پایان با
   assert.equal(lims.retentionState(baseSample({}), now), 'none');
 });
 
+test('کد نمونهٔ بعدی بعد از حذف نمونه تکراری نمی‌شود', () => {
+  const codes = lims.sampleSeed.map((sample) => ({ code: sample.code }));
+  assert.equal(lims.nextSampleCode(codes), 'LAB-004');
+  // حذف نمونهٔ وسط فهرست (LAB-002) نباید کد LAB-003 را که در حال استفاده است، دوباره صادر کند
+  const afterMiddleDelete = codes.filter((sample) => sample.code !== 'LAB-002');
+  assert.equal(lims.nextSampleCode(afterMiddleDelete), 'LAB-004');
+  // حذف آخرین نمونه هم کد آن را دوباره صادر نمی‌کند (شمارهٔ صادرشده به خاطر سپرده می‌شود)
+  const afterLastDelete = codes.filter((sample) => sample.code !== 'LAB-003');
+  assert.equal(lims.nextSampleCode(afterLastDelete, { lastIssued: 3 }), 'LAB-004');
+});
+
+test('کد نمونهٔ بعدی از شمارهٔ بزرگ‌ترین کد و بدون تکرار ساخته می‌شود', () => {
+  assert.equal(lims.nextSampleCode([]), 'LAB-001');
+  assert.equal(lims.nextSampleCode([{ code: 'LAB-۰۰۷' }]), 'LAB-008', 'ارقام فارسی هم شمرده می‌شوند');
+  assert.equal(lims.nextSampleCode([{ code: 'LAB-002' }, { code: 'LAB-010' }]), 'LAB-011');
+  assert.equal(lims.nextSampleCode([{ code: 'LAB-001' }, { code: 'LAB-0005' }]), 'LAB-006');
+  assert.equal(lims.nextSampleCode([{ code: 'بدون شماره' }]), 'LAB-001');
+  assert.equal(lims.sampleCodeNumber('LAB-۰۰۴'), 4);
+  assert.equal(lims.sampleCodeNumber('نامعتبر'), null);
+});
+
 test('دادهٔ آغازین نمونه‌ها با حدود مجاز سازگار است', () => {
   for (const sample of lims.sampleSeed) {
     const itemSpec = lims.specForType(sample.productType, lims.defaultLimitSpecs);

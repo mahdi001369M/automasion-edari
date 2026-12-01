@@ -130,7 +130,7 @@ export const api = {
   startWorkflow: (workflowId: string, subject: string, data?: Record<string, unknown>) =>
     request<{ instanceId: string }>(`/workflows/${encodeURIComponent(workflowId)}/start`, { method: 'POST', body: { subject, data } }),
   startApproval: (collection: string, recordId: string, subject: string, steps: string[], data?: Record<string, unknown>) =>
-    request<{ instanceId: string }>('/approvals/start', { method: 'POST', body: { collection, recordId, subject, steps, data } }),
+    request<{ instanceId: string; existing?: boolean }>('/approvals/start', { method: 'POST', body: { collection, recordId, subject, steps, data } }),
   instances: () => request<{ items: WorkflowInstance[] }>('/instances'),
 
   vapidPublicKey: () => request<{ publicKey: string }>('/push/vapid-public-key'),
