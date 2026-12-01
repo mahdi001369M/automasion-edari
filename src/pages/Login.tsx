@@ -73,9 +73,13 @@ export function Login() {
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-500 to-amber-500 flex items-center justify-center text-white text-3xl font-bold mx-auto mb-4 shadow-2xl">
-            GG
-          </div>
+          <img
+            src="/brand/logo.webp"
+            alt="لوگوی گروه طلایی و بامزه — زنجیره یکپارچه کشاورزی و صنایع غذایی"
+            width={1536}
+            height={1024}
+            className="mx-auto mb-4 w-56 rounded-2xl bg-white p-2 shadow-2xl sm:w-64"
+          />
           <h1 className="text-2xl font-bold text-white">GOLDEN GROUP</h1>
           <p className="text-slate-400 mt-1">Smart Office - سامانه جامع اتوماسیون اداری</p>
         </div>
