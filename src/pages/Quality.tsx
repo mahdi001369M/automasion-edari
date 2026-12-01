@@ -107,16 +107,24 @@ export function Quality() {
     setOpenSample(true);
   };
 
-  const saveSample = (event: React.FormEvent) => {
+  const saveSample = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!String(form.product ?? '').trim()) {
       notify('نام محصول یا شرح نمونه الزامی است.');
       return;
     }
+    // کد نمونه از سرور (D1) گرفته می‌شود تا در هیچ دستگاهی تکراری نشود؛
+    // فقط در حالت آفلاین شماره از فهرست همین دستگاه محاسبه می‌شود.
+    let code: string;
+    try {
+      code = (await api.nextLimsCode()).code;
+    } catch {
+      code = nextSampleCode(samples, { lastIssued: issuedSampleSequence() });
+    }
     const days = Number(String(form.retainDays ?? '').replace(/[^\d]/g, '')) || 0;
     const record: QualitySample = {
       id: `lims-${Date.now()}`,
-      code: nextSampleCode(samples, { lastIssued: issuedSampleSequence() }),
+      code,
       productType: String(form.productType ?? ''),
       product: String(form.product ?? '').trim(),
       batch: String(form.batch ?? '').trim(),

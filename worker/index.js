@@ -16,6 +16,7 @@ import { buildDocxFromForm } from './form-docx.js';
 import { buildPdfFromForm } from './form-pdf.js';
 import { buildRecordsPdf } from './records-pdf.js';
 import { startModuleApproval } from './approvals.js';
+import { allocateSampleCode } from './lims-code.js';
 
 const SESSION_COOKIE = 'gg_sid';
 const SESSION_HOURS = 12;
@@ -1556,6 +1557,13 @@ async function handleApi(request, env, url) {
     const text = String(data?.choices?.[0]?.message?.content || '').trim();
     await audit(env, account, 'OCR', 'files', null, 'استخراج متن از تصویر', null, null, clientIp(request));
     return ok({ text, model });
+  }
+
+  // شماره‌گذاری یکپارچهٔ نمونه‌های آزمایشگاه روی D1 (بدون تکرار در هیچ دستگاهی)
+  if (path === '/lims/next-code' && method === 'POST' && account) {
+    if (!can(account, 'ایجاد')) return fail('مجوز ثبت نمونه را ندارید.', 403);
+    const allocated = await allocateSampleCode(env.DB, { orgId: ORG_ID });
+    return ok(allocated);
   }
 
   if (path === '/serials/next' && method === 'POST' && account) {

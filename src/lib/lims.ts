@@ -225,7 +225,10 @@ const safeStorage = (): Storage | null => {
   }
 };
 
-/** آخرین شمارهٔ کد صادرشده؛ تا کد یک نمونهٔ حذف‌شده دوباره صادر نشود */
+/**
+ * آخرین شمارهٔ کد صادرشده در همین مرورگر.
+ * شماره‌گذاری اصلی روی D1 است (/lims/next-code)؛ این مقدار فقط پشتیبان حالت آفلاین است.
+ */
 export function issuedSampleSequence(): number {
   const raw = safeStorage()?.getItem(CODE_SEQUENCE_KEY) ?? '';
   const parsed = Number(toLatinDigits(raw));

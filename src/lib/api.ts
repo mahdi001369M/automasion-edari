@@ -132,6 +132,8 @@ export const api = {
   startApproval: (collection: string, recordId: string, subject: string, steps: string[], data?: Record<string, unknown>) =>
     request<{ instanceId: string; existing?: boolean }>('/approvals/start', { method: 'POST', body: { collection, recordId, subject, steps, data } }),
   instances: () => request<{ items: WorkflowInstance[] }>('/instances'),
+  // کد نمونه در سرور (D1) تخصیص می‌یابد تا در هیچ دستگاهی تکراری نشود
+  nextLimsCode: () => request<{ code: string; value: number }>('/lims/next-code', { method: 'POST' }),
 
   vapidPublicKey: () => request<{ publicKey: string }>('/push/vapid-public-key'),
   subscribePush: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
