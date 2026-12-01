@@ -5,6 +5,7 @@ import {
   slaDueAt, isOverdue, escalationLevel, sha256, verificationCode,
   hashPassword, verifyPassword, sanitizeData, toCsv, maskEmail, companyOf,
   cosineRank, edgeCacheGet, edgeCacheSet,
+  persianYear, gregorianYear, toPersianDigits,
 } from '../worker/util.js';
 
 const admin = { role: 'مدیرعامل گروه', permissions: [], companies: ['*'] };
@@ -90,6 +91,18 @@ test('cosineRank بدون پرسش همه را با امتیاز صفر برمی
   const ranked = cosineRank(items, (r) => r.name, []);
   assert.equal(ranked.length, 2);
   assert.ok(ranked.every((r) => r.score === 0));
+});
+
+test('persianYear سال شمسی را از تاریخ میلادی تشخیص می‌دهد', () => {
+  assert.equal(persianYear(new Date('2026-03-21T00:00:00Z')), 1405);
+  assert.equal(persianYear(new Date('2026-01-01T00:00:00Z')), 1404);
+  assert.equal(persianYear(new Date('2025-03-20T00:00:00Z')), 1403);
+});
+
+test('gregorianYear و toPersianDigits', () => {
+  assert.equal(gregorianYear(new Date('2026-05-01T00:00:00Z')), 2026);
+  assert.equal(toPersianDigits(2026), '۲۰۲۶');
+  assert.equal(toPersianDigits(42), '۴۲');
 });
 
 test('edgeCache مقدار را تا TTL نگه می‌دارد و سپس منقضی می‌کند', () => {

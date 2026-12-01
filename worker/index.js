@@ -8,6 +8,7 @@ import {
   parseApprovalBody, sendWebPush,
   generateTotpSecret, totpCode, totpUri, verifyTotp, generateBackupCodes, ipAllowed,
   edgeCacheGet, edgeCacheSet, cosineRank, tokenizeText,
+  persianYear, gregorianYear, toPersianDigits,
 } from './util.js';
 import { buildFormWorkbook } from './form-xlsx.js';
 import { buildDocxFromForm } from './form-docx.js';
@@ -1287,15 +1288,28 @@ async function handleApi(request, env, url) {
   if (path === '/serials/next' && method === 'POST' && account) {
     const body = await request.json().catch(() => ({}));
     const name = String(body.name || 'letters').slice(0, 40);
+    const calendar = String(body.calendar || 'persian').toLowerCase();
+    // شماره‌گذاری مستقل برای هر شرکت/دبیرخانه: name می‌تواند شامل scope باشد
+    const company = String(body.company || '').trim().slice(0, 40);
+    const secretariat = String(body.secretariat || '').trim().slice(0, 40);
+    const scopedName = [company, secretariat, name].filter(Boolean).join(':').slice(0, 120) || name;
     await env.DB.prepare(
       `INSERT INTO serials (org_id, name, value) VALUES (?, ?, 1)
        ON CONFLICT(org_id, name) DO UPDATE SET value = value + 1`,
-    ).bind(ORG_ID, name).run();
-    const row = await env.DB.prepare('SELECT value FROM serials WHERE org_id = ? AND name = ?').bind(ORG_ID, name).first();
+    ).bind(ORG_ID, scopedName).run();
+    const row = await env.DB.prepare('SELECT value FROM serials WHERE org_id = ? AND name = ?').bind(ORG_ID, scopedName).first();
     const width = Math.max(1, Math.min(6, Number(body.width) || 3));
-    const year = String(body.year || '۱۴۰۳');
+    // تشخیص خودکار سال جاری اگر year ارسال نشده باشد
+    let year;
+    if (body.year) {
+      year = String(body.year);
+    } else if (calendar === 'gregorian') {
+      year = String(gregorianYear());
+    } else {
+      year = toPersianDigits(persianYear());
+    }
     const number = `${year}/${String(row?.value ?? 1).padStart(width, '0')}`;
-    return ok({ number, value: row?.value ?? 1 });
+    return ok({ number, value: row?.value ?? 1, year, scopedName });
   }
 
   // فایل‌ها

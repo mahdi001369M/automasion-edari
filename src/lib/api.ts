@@ -172,8 +172,8 @@ export const api = {
     request<{ answer: string; model: string; scope: string; provider?: string }>('/ai/ask', { method: 'POST', body: { question, model } }),
   aiStatus: () => request<AiStatus>('/ai/status'),
 
-  nextSerial: (name = 'letters', year = '۱۴۰۳', width = 3) =>
-    request<{ number: string; value: number }>('/serials/next', { method: 'POST', body: { name, year, width } }),
+  nextSerial: (name = 'letters', options?: { year?: string; width?: number; calendar?: 'persian' | 'gregorian'; company?: string; secretariat?: string }) =>
+    request<{ number: string; value: number; year: string }>('/serials/next', { method: 'POST', body: { name, ...options } }),
 
   uploadFile: (file: File) => {
     const form = new FormData();

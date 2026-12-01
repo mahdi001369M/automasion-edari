@@ -355,6 +355,29 @@ export const ipAllowed = (ip, allowlist) => {
   return false;
 };
 
+/** تشخیص سال شمسی جاری از تاریخ میلادی */
+export const persianYear = (date = new Date()) => {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  const gY = d.getUTCFullYear();
+  const gM = d.getUTCMonth(); // 0-based
+  const gD = d.getUTCDate();
+  // سال شمسی جدید از ~۲۱ مارس (روز ۸۰) آغاز می‌شود
+  if (gM < 2 || (gM === 2 && gD < 21)) return gY - 622;
+  return gY - 621;
+};
+
+/** تشخیص سال میلادی جاری */
+export const gregorianYear = (date = new Date()) => {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.getUTCFullYear();
+};
+
+/** تبدیل عدد به ارقام فارسی */
+export const toPersianDigits = (value) =>
+  String(value ?? '').replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
+
 export const parseApprovalBody = (body) => {
   const collection = String(body?.collection || '').trim();
   const recordId = String(body?.recordId || '').trim();
