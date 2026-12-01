@@ -9,7 +9,7 @@ import {
   Bell, Search, Brain, Shield, BarChart3, Settings, Workflow,
   Database, Server, ChevronLeft, ChevronRight, Building2,
   LogOut, ClipboardList, Activity, Plug, ShieldCheck, X, Palette,
-  Crown, Network, Map, LayoutGrid, GraduationCap, Sprout, PawPrint
+  Crown, Network, Map, LayoutGrid, GraduationCap, Sprout, PawPrint, FlaskConical
 } from 'lucide-react';
 import { enterpriseModules } from '../../data/enterpriseModules';
 import { trainingFor } from '../../lib/training';
@@ -38,6 +38,7 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
   {
     title: 'ماژول‌های سازمانی',
     items: [
+      { path: '/quality', label: 'کنترل کیفیت و آزمایشگاه', icon: FlaskConical },
       ...enterpriseModules.map((module) => ({ path: module.path, label: module.title, icon: module.icon })),
     ],
   },

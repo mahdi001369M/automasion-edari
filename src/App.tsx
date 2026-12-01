@@ -39,6 +39,7 @@ import { AICenter } from './pages/AICenter';
 import { OrgStructure } from './pages/OrgStructure';
 import { Roadmap } from './pages/Roadmap';
 import { TrainingCenter } from './pages/TrainingCenter';
+import { Quality } from './pages/Quality';
 import { EnterpriseModulePage } from './pages/EnterpriseModule';
 import { enterpriseModules } from './data/enterpriseModules';
 
@@ -61,6 +62,7 @@ export default function App() {
                 <Route path="/org" element={<OrgStructure />} />
                 <Route path="/roadmap" element={<Roadmap />} />
                 <Route path="/training" element={<TrainingCenter />} />
+                <Route path="/quality" element={<Quality />} />
                 <Route path="/ai/hub" element={<AICenter />} />
                 {enterpriseModules.map((module) => (
                   <Route key={module.id} path={module.path} element={<EnterpriseModulePage moduleId={module.id} />} />

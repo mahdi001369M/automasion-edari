@@ -1756,7 +1756,7 @@ async function handleApi(request, env, url) {
     await env.DB.prepare(
       `INSERT INTO workflow_instances (id, org_id, workflow_id, workflow_name, subject, data, steps, status, current_step, started_by, started_at, due_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'running', 0, ?, ?, ?)`,
-    ).bind(id, ORG_ID, 'module-approval', subject, JSON.stringify(sanitizeData({ collection, recordId, recordTitle: subject, ...(body.data || {}) })),
+    ).bind(id, ORG_ID, 'module-approval', 'تأیید رکورد ماژول سازمانی', subject, JSON.stringify(sanitizeData({ collection, recordId, recordTitle: subject, ...(body.data || {}) })),
       JSON.stringify(steps), account.id, now, slaDueAt(now, slaHours * steps.length)).run();
     await createTask(env, { id, subject, steps: JSON.stringify(steps) }, 0, account, slaHours);
     await audit(env, account, 'ایجاد', 'workflow_instances', id, `شروع تأیید رکورد «${subject}»`, null, { collection, recordId, steps }, clientIp(request));
