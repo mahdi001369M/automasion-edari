@@ -11,8 +11,8 @@ import { exportCsv, faNum, printHtml, todayFa, usePersistedState } from '../lib/
 import { api } from '../lib/api';
 import {
   type LimitSpec, type QualitySample, type SampleResult, type TestKey,
-  defaultLimitSpecs, evaluateSample, issuedSampleSequence, nextSampleCode, rememberSampleSequence,
-  resultLabels, retentionDaysLeft, retentionExpiry, retentionState, sampleCodeNumber, sampleSeed, specForType,
+  defaultLimitSpecs, evaluateSample, nextSampleCode, resultLabels, retentionDaysLeft, retentionExpiry,
+  retentionState, sampleSeed, specForType,
 } from '../lib/lims';
 
 const factories = ['هلدینگ مرکزی', 'خوراک دام طلایی', 'خوراک دام بامزه', 'لبنی بامزه', 'کشاورزی', 'دامپروری'];
@@ -113,13 +113,13 @@ export function Quality() {
       notify('نام محصول یا شرح نمونه الزامی است.');
       return;
     }
-    // کد نمونه از سرور (D1) گرفته می‌شود تا در هیچ دستگاهی تکراری نشود؛
-    // فقط در حالت آفلاین شماره از فهرست همین دستگاه محاسبه می‌شود.
+    // کد نمونه از سرور (D1) گرفته می‌شود؛ در حالت آفلاین شماره از فهرست همین دستگاه
+    // محاسبه می‌شود و سرور هنگام همگام‌سازی یکتایی کد را تضمین می‌کند.
     let code: string;
     try {
       code = (await api.nextLimsCode()).code;
     } catch {
-      code = nextSampleCode(samples, { lastIssued: issuedSampleSequence() });
+      code = nextSampleCode(samples);
     }
     const days = Number(String(form.retainDays ?? '').replace(/[^\d]/g, '')) || 0;
     const record: QualitySample = {
@@ -140,7 +140,6 @@ export function Quality() {
       note: String(form.note ?? '').trim(),
       createdAt: todayFa(),
     };
-    rememberSampleSequence(sampleCodeNumber(record.code) ?? 0);
     setSamples((prev) => [record, ...prev]);
     notify(`نمونهٔ ${record.code} ثبت شد و در انتظار آزمون است.`);
     setOpenSample(false);

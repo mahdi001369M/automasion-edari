@@ -215,43 +215,11 @@ export function sampleCodeNumber(code: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-const CODE_SEQUENCE_KEY = 'gg_lims_code_seq_v1';
-
-const safeStorage = (): Storage | null => {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null;
-  }
-};
-
 /**
- * آخرین شمارهٔ کد صادرشده در همین مرورگر.
- * شماره‌گذاری اصلی روی D1 است (/lims/next-code)؛ این مقدار فقط پشتیبان حالت آفلاین است.
+ * کد نمونهٔ بعدی برای حالت آفلاین = بزرگ‌ترین شمارهٔ موجود + ۱.
+ * شماره‌گذاری معتبر روی D1 است (/lims/next-code) و سرور هنگام ذخیره، یکتایی کد را تضمین می‌کند.
  */
-export function issuedSampleSequence(): number {
-  const raw = safeStorage()?.getItem(CODE_SEQUENCE_KEY) ?? '';
-  const parsed = Number(toLatinDigits(raw));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-export function rememberSampleSequence(value: number): void {
-  try {
-    safeStorage()?.setItem(CODE_SEQUENCE_KEY, String(Math.max(0, Math.round(Number(value) || 0))));
-  } catch {
-    /* حافظهٔ مرورگر در دسترس نیست؛ شماره از فهرست موجود محاسبه می‌شود */
-  }
-}
-
-/**
- * کد نمونهٔ بعدی = بزرگ‌ترین شمارهٔ موجود (و آخرین شمارهٔ صادرشده) + ۱.
- * حذف یک نمونه باعث تکرار کد یا استفادهٔ دوباره از کد حذف‌شده نمی‌شود.
- */
-export function nextSampleCode(
-  samples: { code?: string }[],
-  options: { lastIssued?: number; prefix?: string } = {},
-): string {
-  const prefix = options.prefix ?? 'LAB-';
+export function nextSampleCode(samples: { code?: string }[], prefix = 'LAB-'): string {
   const used = new Set<string>();
   let max = 0;
   for (const sample of samples || []) {
@@ -261,8 +229,7 @@ export function nextSampleCode(
     const parsed = sampleCodeNumber(raw);
     if (parsed !== null && parsed > max) max = parsed;
   }
-  const lastIssued = Math.max(0, Math.round(Number(options.lastIssued) || 0));
-  let next = Math.max(max, lastIssued) + 1;
+  let next = max + 1;
   let code = `${prefix}${String(next).padStart(3, '0')}`;
   while (used.has(code)) {
     next += 1;

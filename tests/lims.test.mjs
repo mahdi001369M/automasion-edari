@@ -100,9 +100,10 @@ test('کد نمونهٔ بعدی بعد از حذف نمونه تکراری نم
   // حذف نمونهٔ وسط فهرست (LAB-002) نباید کد LAB-003 را که در حال استفاده است، دوباره صادر کند
   const afterMiddleDelete = codes.filter((sample) => sample.code !== 'LAB-002');
   assert.equal(lims.nextSampleCode(afterMiddleDelete), 'LAB-004');
-  // حذف آخرین نمونه هم کد آن را دوباره صادر نمی‌کند (شمارهٔ صادرشده به خاطر سپرده می‌شود)
+  // حذف آخرین نمونه: کد محاسبه‌شده نباید با هیچ کد موجودی در فهرست یکی باشد
   const afterLastDelete = codes.filter((sample) => sample.code !== 'LAB-003');
-  assert.equal(lims.nextSampleCode(afterLastDelete, { lastIssued: 3 }), 'LAB-004');
+  const next = lims.nextSampleCode(afterLastDelete);
+  assert.equal(afterLastDelete.some((sample) => sample.code === next), false);
 });
 
 test('کد نمونهٔ بعدی از شمارهٔ بزرگ‌ترین کد و بدون تکرار ساخته می‌شود', () => {

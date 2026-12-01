@@ -53,6 +53,56 @@ export const ALLOCATE_CODE_SQL = `INSERT INTO serials (org_id, name, value) VALU
        ON CONFLICT(org_id, name) DO UPDATE SET value = MAX(serials.value + 1, excluded.value)
        RETURNING value`;
 
+export const normalizeSampleCode = (code) => String(code ?? '').trim();
+
+/** نقشهٔ کد → شناسهٔ رکوردهای دارندهٔ آن کد (رکوردهای حذف‌شده هم شامل می‌شوند) */
+export function sampleCodeHolders(rows) {
+  const holders = new Map();
+  for (const row of rows || []) {
+    const code = normalizeSampleCode(row?.data?.code ?? row?.code);
+    if (!code) continue;
+    if (!holders.has(code)) holders.set(code, new Set());
+    holders.get(code).add(String(row?.id ?? ''));
+  }
+  return holders;
+}
+
+/** کد خالی یا کدی که رکورد دیگری (نه همین رکورد) آن را دارد، تعارض است */
+export function codeConflict(holders, code, id) {
+  const key = normalizeSampleCode(code);
+  if (!key) return true;
+  const ids = holders.get(key);
+  if (!ids || ids.size === 0) return false;
+  for (const holder of ids) {
+    if (holder !== String(id ?? '')) return true;
+  }
+  return false;
+}
+
+/**
+ * یکتایی کد نمونه‌ها پیش از ذخیره: هر رکوردی که کدش خالی است یا کد رکورد دیگری را دارد،
+ * شمارهٔ تازه از D1 می‌گیرد. این کار کد تکراریِ نمونه‌های آفلاین را هنگام همگام‌سازی اصلاح می‌کند.
+ */
+export async function enforceUniqueSampleCodes(items, holders, allocate) {
+  const list = items || [];
+  for (const item of list) {
+    const id = String(item?.id ?? '');
+    const current = normalizeSampleCode(item?.code);
+    if (!codeConflict(holders, current, id)) {
+      if (!holders.has(current)) holders.set(current, new Set());
+      holders.get(current).add(id);
+      continue;
+    }
+    const allocated = await allocate();
+    const next = normalizeSampleCode(allocated?.code);
+    if (!next) throw new Error('تخصیص کد تازهٔ نمونه انجام نشد.');
+    item.code = next;
+    if (!holders.has(next)) holders.set(next, new Set());
+    holders.get(next).add(id);
+  }
+  return list;
+}
+
 /**
  * یک کد نمونهٔ تازه تخصیص می‌دهد.
  * اگر شمارنده هنوز ساخته نشده باشد، از بزرگ‌ترین کد موجود (حتی حذف‌شده‌ها) شروع می‌شود.

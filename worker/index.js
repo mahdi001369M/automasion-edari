@@ -16,7 +16,9 @@ import { buildDocxFromForm } from './form-docx.js';
 import { buildPdfFromForm } from './form-pdf.js';
 import { buildRecordsPdf } from './records-pdf.js';
 import { startModuleApproval } from './approvals.js';
-import { allocateSampleCode } from './lims-code.js';
+import {
+  allocateSampleCode, enforceUniqueSampleCodes, sampleCodeHolders,
+} from './lims-code.js';
 
 const SESSION_COOKIE = 'gg_sid';
 const SESSION_HOURS = 12;
@@ -607,6 +609,17 @@ async function writeCollection(request, env, account, collection) {
     const id = String(clean.id ?? newId('r-'));
     clean.id = id;
     incoming.set(id, clean);
+  }
+
+  // یکتایی کد نمونهٔ آزمایشگاه: کد تکراری (مثلاً از ثبت آفلاین هم‌زمان) هنگام ذخیره شمارهٔ تازه می‌گیرد.
+  // رکوردهای حذف‌شده هم در شمارش می‌آیند تا کد یک نمونهٔ حذف‌شده دوباره صادر نشود.
+  if (collection === 'gg_lims_samples_v1') {
+    const { results: codeRows } = await env.DB.prepare(
+      'SELECT id, data FROM records WHERE org_id = ? AND collection = ?',
+    ).bind(ORG_ID, collection).all();
+    const holders = sampleCodeHolders((codeRows || []).map((row) => ({ id: row.id, data: safeJson(row.data, {}) })));
+    await enforceUniqueSampleCodes([...incoming.values()], holders,
+      () => allocateSampleCode(env.DB, { orgId: ORG_ID }));
   }
 
   // یکتایی شماره نامه در مجموعه نامه‌ها
