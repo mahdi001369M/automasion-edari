@@ -3,6 +3,7 @@ import { Card, EmptyState } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Modal, Field, inputClass, textareaClass, primaryButtonClass, secondaryButtonClass } from '../components/ui/Modal';
 import { usePersistedState, faNum } from '../lib/ui';
+import { api } from '../lib/api';
 import {
   Plus, Pencil, Trash2, Send, X, Search, ClipboardList, Eye, Copy,
   Settings2, GripVertical, ArrowUp, ArrowDown, Save, Download, FileText, FileDown,
@@ -203,6 +204,9 @@ export function Forms() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<FormDoc | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -234,6 +238,29 @@ export function Forms() {
     };
     setDesigning(doc);
     setSelectedFieldId(null);
+  };
+
+  const generateFromAi = async () => {
+    if (!aiPrompt.trim() || aiLoading) return;
+    setAiLoading(true);
+    try {
+      const res = await api.aiForm(aiPrompt.trim());
+      const fields = (res.fields || []).map((f: any) => normalizeField(f));
+      const doc: FormDoc = {
+        id: uid('form'), name: aiPrompt.trim().slice(0, 40), description: aiPrompt.trim(),
+        status: 'draft', formVersion: 1, isTemplate: false, fields,
+        createdAt: today(), updatedAt: today(), responses: 0,
+      };
+      setDesigning(doc);
+      setSelectedFieldId(null);
+      setAiOpen(false);
+      setAiPrompt('');
+      notify('فرم با هوش مصنوعی ساخته شد.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'تولید فرم ناموفق بود', 'error');
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const startEdit = (item: FormDoc) => {
@@ -378,7 +405,10 @@ export function Forms() {
             ساخت، ویرایش، پیش‌نمایش و مدیریت الگوهای فرم — {faNum(filtered.length)} از {faNum(list.length)} فرم
           </p>
         </div>
-        <button onClick={startNew} className={primaryButtonClass}><Plus size={18} /> فرم جدید</button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setAiOpen(true)} className={secondaryButtonClass}>تولید با AI</button>
+          <button onClick={startNew} className={primaryButtonClass}><Plus size={18} /> فرم جدید</button>
+        </div>
       </div>
 
       {toast && (
@@ -719,6 +749,16 @@ export function Forms() {
         <div className="flex items-center gap-3">
           <button onClick={remove} className="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">حذف</button>
           <button onClick={() => setDeleteTarget(null)} className={secondaryButtonClass}>انصراف</button>
+        </div>
+      </Modal>
+
+      <Modal open={aiOpen} title="تولید فرم با هوش مصنوعی" subtitle="توضیح فرم موردنظر را بنویسید" onClose={() => setAiOpen(false)}>
+        <div className="space-y-3">
+          <textarea value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} className="h-28 w-full rounded-xl border border-brand-900/15 p-3 text-sm dark:border-brand-300/20 dark:bg-brand-950/40" placeholder="مثلاً فرم درخواست مرخصی با فیلدهای تاریخ شروع، تاریخ پایان، دلیل و امضا" />
+          <div className="flex items-center gap-2">
+            <button onClick={generateFromAi} disabled={aiLoading} className={`${primaryButtonClass} flex-1 disabled:opacity-60`}>{aiLoading ? 'در حال تولید...' : 'تولید فرم'}</button>
+            <button onClick={() => setAiOpen(false)} className={secondaryButtonClass}>انصراف</button>
+          </div>
         </div>
       </Modal>
     </div>

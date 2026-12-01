@@ -170,6 +170,10 @@ export const api = {
   },
   askAi: (question: string, model?: string) =>
     request<{ answer: string; model: string; scope: string; provider?: string }>('/ai/ask', { method: 'POST', body: { question, model } }),
+  aiForm: (description: string, model?: string) =>
+    request<{ fields: Record<string, unknown>[]; model: string }>('/ai/form', { method: 'POST', body: { description, model } }),
+  ocr: (image: string, mime?: string) =>
+    request<{ text: string; model: string }>('/ocr', { method: 'POST', body: { image, mime } }),
   aiStatus: () => request<AiStatus>('/ai/status'),
 
   nextSerial: (name = 'letters', options?: { year?: string; width?: number; calendar?: 'persian' | 'gregorian'; company?: string; secretariat?: string }) =>

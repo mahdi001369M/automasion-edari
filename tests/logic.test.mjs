@@ -6,6 +6,7 @@ import {
   hashPassword, verifyPassword, sanitizeData, toCsv, maskEmail, companyOf,
   cosineRank, edgeCacheGet, edgeCacheSet,
   persianYear, gregorianYear, toPersianDigits,
+  encryptBackup, decryptBackup,
 } from '../worker/util.js';
 
 const admin = { role: 'مدیرعامل گروه', permissions: [], companies: ['*'] };
@@ -112,4 +113,14 @@ test('edgeCache مقدار را تا TTL نگه می‌دارد و سپس منق
   const start = Date.now();
   while (Date.now() - start < 15) { /* spin */ }
   assert.equal(edgeCacheGet('k1'), null);
+});
+
+test('encryptBackup/decryptBackup رفت و برگشت', async () => {
+  const plain = JSON.stringify({ hello: 'سلام', n: 42 });
+  const enc = await encryptBackup(plain, 'secret-key');
+  assert.equal(enc.encrypted, true);
+  const out = await decryptBackup(enc, 'secret-key');
+  assert.equal(out, plain);
+  const noKey = await encryptBackup(plain, '');
+  assert.equal(noKey.encrypted, false);
 });

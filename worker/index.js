@@ -9,6 +9,7 @@ import {
   generateTotpSecret, totpCode, totpUri, verifyTotp, generateBackupCodes, ipAllowed,
   edgeCacheGet, edgeCacheSet, cosineRank, tokenizeText,
   persianYear, gregorianYear, toPersianDigits,
+  encryptBackup, decryptBackup,
 } from './util.js';
 import { buildFormWorkbook } from './form-xlsx.js';
 import { buildDocxFromForm } from './form-docx.js';
@@ -1285,6 +1286,71 @@ async function handleApi(request, env, url) {
     return ok({ answer, model, scope: context.scopeLabel, provider: aiProviderName(env) });
   }
 
+  // تولید فرم با هوش مصنوعی: توضیح کاربر → آرایه فیلدهای فرم
+  if (path === '/ai/form' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const description = String(body.description ?? '').trim().slice(0, 2000);
+    if (description.length < 5) return fail('توضیح فرم را کامل‌تر بنویسید.', 400);
+    if (!aiConfigured(env)) return fail('کلید سرویس هوش مصنوعی برای سرور تنظیم نشده است.', 501, 'ai_not_configured');
+    const model = aiModel(env, body.model);
+    const key = env.AI_API_KEY || env.OPENAI_API_KEY;
+    const prompt = 'تو یک طراح فرم حرفه‌ای هستی. بر اساس توضیح کاربر، یک آرایه JSON از فیلدهای فرم بساز. هر فیلد شیء با کلیدهای id,label,type,required,width,options (در صورت نیاز) باشد. type فقط از این مقادیر: text,textarea,number,amount,date,time,select,multiselect,checkbox,radio,signature,image,file,table,formula,qrcode. فقط JSON خالص (بدون markdown) برگردان.';
+    const response = await fetch(aiEndpoint(env), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        max_completion_tokens: 2400,
+        messages: [
+          { role: 'system', content: prompt },
+          { role: 'user', content: description },
+        ],
+        response_format: { type: 'json_object' },
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) return fail(data?.error?.message || 'خطای سرویس هوش مصنوعی', 502, 'ai_provider_error');
+    let fields = [];
+    try {
+      const content = data?.choices?.[0]?.message?.content;
+      const parsed = typeof content === 'string' ? JSON.parse(content) : content;
+      fields = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.fields) ? parsed.fields : []);
+    } catch { fields = []; }
+    await audit(env, account, 'هوش مصنوعی', 'ai', null, 'تولید فرم', null, { description: description.slice(0, 120) }, clientIp(request));
+    return ok({ fields, model });
+  }
+
+  // OCR: استخراج متن از تصویر با هوش مصنوعی
+  if (path === '/ocr' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const image = String(body.image || '').trim();
+    const mime = String(body.mime || 'image/png').trim();
+    if (!image) return fail('تصویر الزامی است.', 400);
+    if (!aiConfigured(env)) return fail('کلید سرویس هوش مصنوعی برای سرور تنظیم نشده است.', 501, 'ai_not_configured');
+    const model = String(env.AI_VISION_MODEL || 'gpt-4o-mini');
+    const key = env.AI_API_KEY || env.OPENAI_API_KEY;
+    const response = await fetch(aiEndpoint(env), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        max_completion_tokens: 2400,
+        messages: [
+          { role: 'system', content: 'متن موجود در تصویر را به‌طور دقیق و کامل استخراج کن و فقط متن را برگردان.' },
+          { role: 'user', content: [
+            { type: 'text', text: 'متن تصویر را استخراج کن:' },
+            { type: 'image_url', image_url: { url: image.startsWith('data:') ? image : `data:${mime};base64,${image}` } },
+          ] },
+        ],
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) return fail(data?.error?.message || 'خطای سرویس هوش مصنوعی', 502, 'ai_provider_error');
+    const text = String(data?.choices?.[0]?.message?.content || '').trim();
+    await audit(env, account, 'OCR', 'files', null, 'استخراج متن از تصویر', null, null, clientIp(request));
+    return ok({ text, model });
+  }
+
   if (path === '/serials/next' && method === 'POST' && account) {
     const body = await request.json().catch(() => ({}));
     const name = String(body.name || 'letters').slice(0, 40);
@@ -1692,11 +1758,13 @@ async function handleApi(request, env, url) {
     data.extra.settings = Object.fromEntries((settings || []).map((s) => [s.key, s.value]));
     const id = newId('bk-');
     const key = `${ORG_ID}/backups/${id}.json`;
-    const body = JSON.stringify(data);
+    const plain = JSON.stringify(data);
+    const enc = await encryptBackup(plain, env.BACKUP_ENCRYPTION_KEY);
+    const body = JSON.stringify(enc);
     await env.FILES.put(key, body, { httpMetadata: { contentType: 'application/json' } });
     await env.DB.prepare(
       `INSERT INTO backups (id, org_id, label, object_key, size, records, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, ORG_ID, `پشتیبان ${new Date().toLocaleString('fa-IR')}`, key, body.length,
+    ).bind(id, ORG_ID, `پشتیبان ${new Date().toLocaleString('fa-IR')}${enc.encrypted ? ' (رمزگذاری‌شده)' : ''}`, key, body.length,
       Object.values(data.collections).reduce((s, arr) => s + arr.length, 0), account.id, nowIso()).run();
     await audit(env, account, 'پشتیبان‌گیری', 'backup', id, 'ایجاد نسخه پشتیبان سرور', null, { size: body.length }, clientIp(request));
     return ok({ id, size: body.length });
@@ -1736,7 +1804,16 @@ async function handleApi(request, env, url) {
       }
       const object = await env.FILES?.get(row.object_key);
       if (!object) return fail('فایل پشتیبان در دسترس نیست.', 404);
-      const payload = await object.json();
+      const rawText = await object.text();
+      let parsed;
+      try { parsed = JSON.parse(rawText); } catch { parsed = null; }
+      let payload;
+      if (parsed && parsed.encrypted === true) {
+        const decrypted = await decryptBackup(parsed, env.BACKUP_ENCRYPTION_KEY);
+        payload = JSON.parse(decrypted);
+      } else {
+        payload = parsed;
+      }
       let count = 0;
       const now = nowIso();
       for (const [collection, items] of Object.entries(payload.collections || {})) {

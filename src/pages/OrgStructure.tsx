@@ -6,9 +6,9 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { useApp } from '../context/AppContext';
 import { api, type Kpis } from '../lib/api';
-import { faNum } from '../lib/ui';
+import { faNum, usePersistedState } from '../lib/ui';
 
-const units = [
+const defaultUnits = [
   'مدیریت مرکزی', 'مالی و حسابداری', 'منابع انسانی', 'بازرگانی و خرید',
   'تولید و کنترل کیفیت', 'فناوری اطلاعات', 'HSE و محیط زیست', 'حقوقی و قراردادها',
 ];
@@ -23,6 +23,8 @@ export function OrgStructure() {
   const navigate = useNavigate();
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [loading, setLoading] = useState(true);
+  const [units, setUnits] = usePersistedState<string[]>('gg_org_units_v1', defaultUnits);
+  const [newUnit, setNewUnit] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,11 +125,21 @@ export function OrgStructure() {
           </div>
 
           <div>
-            <p className="mb-2 text-[11px] font-bold text-brand-900/60 dark:text-brand-300">واحدهای ستادی و پشتیبانی</p>
+            <p className="mb-2 text-[11px] font-bold text-brand-900/60 dark:text-brand-300">واحدهای ستادی و پشتیبانی (قابل ویرایش)</p>
             <div className="flex flex-wrap gap-1.5">
               {units.map((unit) => (
-                <span key={unit} className="rounded-lg bg-brand-900/5 px-2 py-1 text-[11px] text-brand-900/75 dark:bg-brand-300/10 dark:text-brand-300">{unit}</span>
+                <span key={unit} className="inline-flex items-center gap-1 rounded-lg bg-brand-900/5 px-2 py-1 text-[11px] text-brand-900/75 dark:bg-brand-300/10 dark:text-brand-300">
+                  {unit}
+                  <button onClick={() => setUnits((prev) => prev.filter((u) => u !== unit))} className="text-red-500 hover:text-red-700" aria-label={`حذف ${unit}`}>×</button>
+                </span>
               ))}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <input value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder="افزودن واحد جدید" className="flex-1 rounded-lg border border-brand-900/15 px-2 py-1 text-xs dark:border-brand-300/20 dark:bg-brand-950/40" />
+              <button
+                onClick={() => { if (newUnit.trim()) { setUnits((prev) => [...prev, newUnit.trim()]); setNewUnit(''); } }}
+                className="rounded-lg bg-brand-700 px-3 py-1 text-xs text-cream-50 hover:bg-brand-800"
+              >افزودن</button>
             </div>
           </div>
         </div>

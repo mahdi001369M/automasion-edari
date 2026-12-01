@@ -36,10 +36,34 @@ export function Documents() {
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [toast, setToast] = useState('');
+  const [ocrText, setOcrText] = useState('');
+  const [ocrLoading, setOcrLoading] = useState(false);
 
   const notify = (m: string) => {
     setToast(m);
     window.setTimeout(() => setToast(''), 3200);
+  };
+
+  const runOcr = async () => {
+    if (!file || ocrLoading) return;
+    setOcrLoading(true);
+    try {
+      const reader = new FileReader();
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const base64 = dataUrl.split(',')[1] || '';
+      const mime = file.type || 'image/png';
+      const res = await api.ocr(base64, mime);
+      setOcrText(res.text || '');
+      notify('متن از تصویر استخراج شد.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'استخراج متن ناموفق بود');
+    } finally {
+      setOcrLoading(false);
+    }
   };
 
   const filtered = docs.filter((d) => {
@@ -258,6 +282,14 @@ export function Documents() {
             <Upload size={20} className="mx-auto mb-2 text-slate-400" />
             {file ? `فایل انتخاب‌شده: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} کیلوبایت)` : 'فایل روی فضای ذخیره‌سازی سرور نگهداری و با کنترل دسترسی دانلود می‌شود.'}
           </div>
+          {file && (
+            <div className="space-y-2">
+              <button type="button" onClick={runOcr} disabled={ocrLoading} className="w-full rounded-xl bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-60 dark:bg-slate-800 dark:text-slate-200">
+                {ocrLoading ? 'در حال استخراج متن...' : 'استخراج متن از تصویر (OCR)'}
+              </button>
+              {ocrText && <textarea value={ocrText} onChange={(e) => setOcrText(e.target.value)} className="h-24 w-full rounded-xl border border-slate-200 p-2 text-xs dark:border-slate-700 dark:bg-slate-800" />}
+            </div>
+          )}
           <div className="flex items-center gap-3">
             <button type="submit" disabled={uploading} className={`${primaryButtonClass} flex-1 disabled:opacity-60`}>{uploading ? 'در حال بارگذاری...' : 'ثبت سند'}</button>
             <button type="button" onClick={() => setUploadOpen(false)} className={secondaryButtonClass}>انصراف</button>

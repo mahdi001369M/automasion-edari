@@ -378,6 +378,50 @@ export const gregorianYear = (date = new Date()) => {
 export const toPersianDigits = (value) =>
   String(value ?? '').replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]);
 
+/** رمزگذاری AES-GCM برای بکاپ‌ها (کلید از env.BACKUP_ENCRYPTION_KEY) */
+export const encryptBackup = async (plaintext, key) => {
+  if (!key) return { encrypted: false, data: plaintext };
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(key), 'PBKDF2', false, ['deriveKey']);
+  const cryptoKey = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt'],
+  );
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, enc.encode(plaintext));
+  const out = new Uint8Array(salt.length + iv.length + ct.byteLength);
+  out.set(salt, 0); out.set(iv, salt.length); out.set(new Uint8Array(ct), salt.length + iv.length);
+  let bin = '';
+  for (let i = 0; i < out.length; i++) bin += String.fromCharCode(out[i]);
+  return { encrypted: true, data: btoa(bin) };
+};
+
+export const decryptBackup = async (payload, key) => {
+  if (!payload || payload.encrypted !== true) return payload && payload.data ? payload.data : payload;
+  if (!key) throw new Error('کلید رمزگشایی بکاپ تنظیم نشده است.');
+  const enc = new TextEncoder();
+  const raw = atob(payload.data);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  const salt = bytes.slice(0, 16);
+  const iv = bytes.slice(16, 28);
+  const ct = bytes.slice(28);
+  const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(key), 'PBKDF2', false, ['deriveKey']);
+  const cryptoKey = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    keyMaterial,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt'],
+  );
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, ct);
+  return new TextDecoder().decode(pt);
+};
+
 export const parseApprovalBody = (body) => {
   const collection = String(body?.collection || '').trim();
   const recordId = String(body?.recordId || '').trim();
