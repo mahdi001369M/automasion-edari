@@ -733,7 +733,7 @@ export function Forms() {
               {/* شناسنامه */}
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { label: 'نوع فرم', value: previewTarget.isTemplate ? 'الگو' : 'فرم' },
+                  { label: 'وضعیت', value: STATUS_LABELS[previewTarget.status] ?? previewTarget.status },
                   { label: 'نسخه', value: faNum(previewTarget.formVersion) },
                   { label: 'تعداد فیلد', value: faNum(previewTarget.fields.length) },
                 ].map((item) => (
@@ -756,11 +756,11 @@ export function Forms() {
                 <span className="h-px flex-1 bg-gold-500/40" />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
                 {previewTarget.fields.map((f) => (
                   <div
                     key={f.id}
-                    className={f.width === 'half' ? 'md:col-span-3' : f.width === 'third' ? 'md:col-span-2' : f.width === 'quarter' ? 'md:col-span-2' : 'md:col-span-6'}
+                    className={f.width === 'half' ? 'md:col-span-6' : f.width === 'third' ? 'md:col-span-4' : f.width === 'quarter' ? 'md:col-span-3' : 'md:col-span-12'}
                   >
                     <Field label={`${f.label}${f.required ? ' *' : ''}`} hint={f.helpText}>
                       {renderFieldInput(f, true)}
