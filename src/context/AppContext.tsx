@@ -53,11 +53,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // اعلان‌ها فقط برای کاربر واردشده معنا دارند؛ نیازی به پاک‌کردن state در افکت نیست
+  const visibleNotifications = isAuthenticated ? notifications : [];
+
   useEffect(() => {
-    if (!isAuthenticated) {
-      setNotifications([]);
-      return;
-    }
+    if (!isAuthenticated) return;
     let alive = true;
     const load = () => {
       // در تب پنهان درخواست تکراری ارسال نمی‌شود (بهینه‌سازی مصرف)
@@ -84,7 +84,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       darkMode, toggleDarkMode, selectedFactory, setSelectedFactory,
       sidebarCollapsed, toggleSidebar, factories,
       mobileMenuOpen, setMobileMenuOpen, toggleMobileMenu: () => setMobileMenuOpen((prev) => !prev),
-      notifications, unreadCount: notifications.filter((n) => !n.read).length,
+      notifications: visibleNotifications, unreadCount: visibleNotifications.filter((n) => !n.read).length,
       refreshNotifications,
     }}>
       {children}

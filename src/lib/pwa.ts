@@ -125,8 +125,13 @@ export async function promptInstall(): Promise<InstallOutcome> {
       refresh();
       return 'accepted';
     }
+    // اگر کاربر پنجرهٔ نصب را ببندد، رویداد را نگه می‌داریم تا دکمه دوباره کار کند
+    deferredPrompt = event;
+    refresh();
     return 'dismissed';
   } catch {
+    deferredPrompt = event;
+    refresh();
     return 'unavailable';
   }
 }

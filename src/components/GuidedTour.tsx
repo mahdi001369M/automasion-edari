@@ -20,7 +20,12 @@ export function GuidedTour({ open, steps, onClose }: { open: boolean; steps: Tra
     setRect({ top: box.top, left: box.left, width: box.width, height: box.height });
   }, [open, step?.selector]);
 
-  useEffect(() => { if (open) setIndex(0); }, [open]);
+  // باز شدن تور، مرحله را به ابتدا برمی‌گرداند (بدون setState در افکت)
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setIndex(0);
+  }
 
   useLayoutEffect(() => {
     if (!open || !step?.selector) return;

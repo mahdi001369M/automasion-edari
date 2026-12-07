@@ -35,7 +35,8 @@ export function Notifications() {
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [pushSupported, setPushSupported] = useState(false);
+  const [pushSupported] = useState(() => typeof navigator !== 'undefined'
+    && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
@@ -61,14 +62,12 @@ export function Notifications() {
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-    setPushSupported(supported);
-    if (!supported) return;
+    if (!pushSupported) return;
     navigator.serviceWorker.ready.then(async (reg) => {
       const sub = await reg.pushManager.getSubscription();
       setPushEnabled(!!sub);
     }).catch(() => setPushEnabled(false));
-  }, []);
+  }, [pushSupported]);
 
   const enablePush = async () => {
     setPushLoading(true);

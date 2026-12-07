@@ -86,7 +86,9 @@ export function usePersistedState<T>(key: string, initial: T) {
   const valueRef = useRef(value);
   const lastSynced = useRef<string>('');
   const hadServerData = useRef(false);
-  valueRef.current = value;
+
+  // ref فقط در افکت به‌روز می‌شود؛ نوشتن آن در حین رندر مجاز نیست
+  useEffect(() => { valueRef.current = value; }, [value]);
 
   useEffect(() => {
     let alive = true;
@@ -213,7 +215,9 @@ export function nextLetterNumber(numbers: string[]) {
     const part = faToEn(n).split('/')[1]?.replace(/[^\d]/g, '') ?? '0';
     return Math.max(m, Number(part) || 0);
   }, 0);
-  return `۱۴۰۳/${faNum(String(max + 1).padStart(3, '0'))}`;
+  // سال جاری شمسی جای سال ثابت قبلی (۱۴۰۳) استفاده می‌شود تا شمارهٔ نامه‌های جدید درست باشد
+  const year = new Date().toLocaleDateString('fa-IR', { year: 'numeric' }).replace(/[^0-9۰-۹]/g, '');
+  return `${year || '۱۴۰۳'}/${faNum(String(max + 1).padStart(3, '0'))}`;
 }
 
 export function downloadFile(filename: string, content: string, type = 'text/plain;charset=utf-8') {

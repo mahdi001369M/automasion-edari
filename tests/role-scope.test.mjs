@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { can, isAdmin, inCompanyScope, visibleRecord, companyOf, parseApprovalBody } from '../worker/util.js';
+import { inCompanyScope, visibleRecord, companyOf, parseApprovalBody } from '../worker/util.js';
 
 const admin = { role: 'مدیرعامل گروه', permissions: [], companies: ['*'] };
 const factoryManager = { role: 'مدیر کارخانه', permissions: ['مشاهده', 'ایجاد', 'ویرایش', 'تأیید'], companies: ['golden'] };

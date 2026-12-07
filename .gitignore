@@ -30,5 +30,8 @@ worker-dist/
 secrets/
 .bootstrap*
 
-# متغیرهای محلی wrangler (رمز در مخزن قرار نمی‌گیرد)
+# متغیرهای محیطی محلی (ممکن است کلید یا رمز داشته باشند)
+.env
+.env.*
+!.env.example
 .dev.vars

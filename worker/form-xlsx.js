@@ -11,9 +11,25 @@
 import { zipSync, strToU8, unzipSync } from 'fflate';
 import { faNumber, fieldDetailText, fieldLimitText, fieldTypeLabel } from './form-labels.js';
 
-/** کاراکترهای نامعتبر XML 1.0 را حذف و کاراکترهای خاص را escape می‌کند. */
+/**
+ * کاراکترهای نامعتبر XML 1.0 را حذف و کاراکترهای خاص را escape می‌کند.
+ * بر اساس code point کار می‌کند تا ایموجی و کاراکترهای خارج از BMP حذف نشوند.
+ */
+function stripInvalidXmlChars(value) {
+  let out = '';
+  for (const char of String(value ?? '')) {
+    const code = char.codePointAt(0) ?? 0;
+    const valid = code === 0x09 || code === 0x0a || code === 0x0d
+      || (code >= 0x20 && code <= 0xd7ff)
+      || (code >= 0xe000 && code <= 0xfffd)
+      || code >= 0x10000;
+    if (valid) out += char;
+  }
+  return out;
+}
+
 function escXml(s) {
-  const cleaned = String(s ?? '').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD]/g, '');
+  const cleaned = stripInvalidXmlChars(s);
   return cleaned
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

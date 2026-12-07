@@ -123,6 +123,17 @@ async function main() {
     check('مسیر داخلی SPA به index.html می‌رسد', response.status === 200 && String(text).includes('<div id="root">'), `status=${response.status}`);
   }
   {
+    // همهٔ مسیرهای ثابت اپلیکیشن باید پوستهٔ SPA را سرو کنند
+    const broken = [];
+    for (const route of ROUTES) {
+      const { response, text } = await call(route);
+      if (response.status !== 200 || !String(text).includes('<div id="root">')) {
+        broken.push(`${route} (${response.status})`);
+      }
+    }
+    check(`همهٔ ${ROUTES.length} مسیر اپلیکیشن سالم است`, broken.length === 0, broken.join('، '));
+  }
+  {
     const { response } = await call('/api/entities/gg_letters_v1', { csrf: false, cookie: '' });
     check('دسترسی بدون ورود مسدود می‌شود (401)', response.status === 401, `status=${response.status}`);
   }
@@ -397,7 +408,8 @@ async function main() {
   {
     const { response, data } = await call('/api/admin/accounts', {
       method: 'POST',
-      body: { name: 'کاربر آزمون سلامت', email: 'health-smoke@goldengroup.ir', role: 'کارشناس', companies: ['golden'], password: 'Health@Smoke1404' },
+      // ایمیل یکتا تا اجرای دوباره روی همان پایگاه‌داده به تعارض 409 نخورد
+      body: { name: 'کاربر آزمون سلامت', email: `health-smoke+${Date.now()}@goldengroup.ir`, role: 'کارشناس', companies: ['golden'], password: 'Health@Smoke1404' },
     });
     check('ایجاد حساب کاربری', response.status === 200 && Boolean(data?.id), `status=${response.status}`);
     const id = data?.id;
@@ -411,7 +423,7 @@ async function main() {
     }
   }
   {
-    const { response, data } = await call('/api/admin/accounts', {
+    const { response } = await call('/api/admin/accounts', {
       method: 'POST', body: { name: 'کاربر تکراری', email: ADMIN_EMAIL },
     });
     check('ایمیل تکراری رد می‌شود', response.status === 409 || response.status === 400, `status=${response.status}`);
