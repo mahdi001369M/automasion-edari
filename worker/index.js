@@ -760,6 +760,29 @@ async function handleApi(request, env, url) {
     return ok(payload);
   }
 
+  // API عمومی یکپارچگی برای سامانه‌های دیگر (با توکن) — پیش از الزام نشست،
+  // چون مصرف‌کنندهٔ آن سامانهٔ بیرونی است و کوکی نشست ندارد.
+  const v1Match = path.match(/^\/v1\/([\w-]+)$/);
+  if (v1Match && method === 'GET') {
+    const auth = request.headers.get('authorization') || '';
+    const token = auth.replace(/^Bearer\s+/i, '');
+    if (!token) return fail('توکن دسترسی لازم است.', 401);
+    const tokenRow = await env.DB.prepare('SELECT * FROM api_tokens WHERE token_hash = ? AND active = 1')
+      .bind(await sha256(token)).first();
+    if (!tokenRow) return fail('توکن نامعتبر است.', 401);
+    await env.DB.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').bind(nowIso(), tokenRow.id).run();
+    const { results } = await env.DB.prepare(
+      'SELECT id, data, updated_at FROM records WHERE org_id = ? AND collection = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 5000',
+    ).bind(tokenRow.org_id, v1Match[1]).all();
+    const items = (results || []).map((r) => ({ id: r.id, ...safeJson(r.data, {}), _updatedAt: r.updated_at }));
+    if (url.searchParams.get('format') === 'csv') {
+      const headers = [...new Set(items.flatMap((i) => Object.keys(i)))].slice(0, 20);
+      const csv = toCsv(headers, items.map((i) => headers.map((h) => JSON.stringify(i[h] ?? ''))));
+      return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
+    }
+    return ok({ collection: v1Match[1], count: items.length, items });
+  }
+
   // ورود
   if (path === '/auth/login' && method === 'POST') {
     const body = await request.json().catch(() => ({}));
@@ -2238,28 +2261,6 @@ async function handleApi(request, env, url) {
       `INSERT INTO outbox (id, org_id, channel, recipient, subject, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)`,
     ).bind(id, ORG_ID, channel, recipient, String(body.subject || ''), String(body.body || ''), nowIso()).run();
     return ok({ id, status: 'queued' });
-  }
-
-  // API عمومی یکپارچگی برای سامانه‌های دیگر (با توکن)
-  const v1Match = path.match(/^\/v1\/([\w-]+)$/);
-  if (v1Match && method === 'GET') {
-    const auth = request.headers.get('authorization') || '';
-    const token = auth.replace(/^Bearer\s+/i, '');
-    if (!token) return fail('توکن دسترسی لازم است.', 401);
-    const tokenRow = await env.DB.prepare('SELECT * FROM api_tokens WHERE token_hash = ? AND active = 1')
-      .bind(await sha256(token)).first();
-    if (!tokenRow) return fail('توکن نامعتبر است.', 401);
-    await env.DB.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').bind(nowIso(), tokenRow.id).run();
-    const { results } = await env.DB.prepare(
-      'SELECT id, data, updated_at FROM records WHERE org_id = ? AND collection = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 5000',
-    ).bind(tokenRow.org_id, v1Match[1]).all();
-    const items = (results || []).map((r) => ({ id: r.id, ...safeJson(r.data, {}), _updatedAt: r.updated_at }));
-    if (url.searchParams.get('format') === 'csv') {
-      const headers = [...new Set(items.flatMap((i) => Object.keys(i)))].slice(0, 20);
-      const csv = toCsv(headers, items.map((i) => headers.map((h) => JSON.stringify(i[h] ?? ''))));
-      return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
-    }
-    return ok({ collection: v1Match[1], count: items.length, items });
   }
 
   return fail('مسیر موردنظر یافت نشد.', 404);

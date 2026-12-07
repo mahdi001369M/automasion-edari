@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { Lock, Mail, Eye, EyeOff, Shield, Loader2 } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, Shield, Loader2, Download } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import { InstallGuide, useInstallState } from '../components/InstallApp';
+import { promptInstall } from '../lib/pwa';
 
 export function Login() {
   const navigate = useNavigate();
@@ -15,6 +17,8 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
+  const { installed } = useInstallState();
+  const [installOpen, setInstallOpen] = useState(false);
 
   if (loading) {
     return (
@@ -179,6 +183,15 @@ export function Login() {
             <p className="mt-3 text-center">
               حساب مدیر سامانه
             </p>
+            {!installed && (
+              <button
+                type="button"
+                onClick={async () => { const outcome = await promptInstall(); if (outcome !== 'accepted') setInstallOpen(true); }}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 text-emerald-400 transition-colors hover:text-emerald-300"
+              >
+                <Download size={13} /> نصب یک‌کلیکی برنامه روی دستگاه
+              </button>
+            )}
           </div>
         </div>
 
@@ -186,6 +199,7 @@ export function Login() {
           © ۱۴۰۳ گروه کارخانه‌های طلایی و بامزه - تمامی حقوق محفوظ است
         </p>
       </div>
+      <InstallGuide open={installOpen} onClose={() => setInstallOpen(false)} />
     </div>
   );
 }

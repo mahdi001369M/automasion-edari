@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { Bell, Search, Sun, Moon, Menu, Database, ShieldCheck, LogOut, KeyRound, ChevronDown, Wifi } from 'lucide-react';
+import { Bell, Search, Sun, Moon, Menu, Database, ShieldCheck, LogOut, KeyRound, ChevronDown, Wifi, Download } from 'lucide-react';
 import { Modal, Field, inputClass, primaryButtonClass, secondaryButtonClass } from '../ui/Modal';
+import { InstallAppButton, InstallGuide, useInstallState } from '../InstallApp';
 
 const PASSWORD_MIN = 10;
 
@@ -20,6 +21,8 @@ export function Topbar() {
   const [saving, setSaving] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const { installed } = useInstallState();
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -119,6 +122,8 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-1.5">
+        <InstallAppButton />
+
         <button
           onClick={toggleDarkMode}
           aria-label="تغییر حالت روشن و تاریک"
@@ -170,6 +175,15 @@ export function Topbar() {
                 >
                   <KeyRound size={15} /> تغییر رمز عبور
                 </button>
+                {!installed && (
+                  <button
+                    role="menuitem"
+                    onClick={() => { setMenuOpen(false); setInstallGuideOpen(true); }}
+                    className="flex w-full items-center gap-2 px-4 py-2.5 text-right text-xs text-brand-900 transition-colors hover:bg-cream-50 dark:text-cream-100 dark:hover:bg-brand-800/60"
+                  >
+                    <Download size={15} /> نصب برنامه روی دستگاه
+                  </button>
+                )}
                 <button
                   role="menuitem"
                   onClick={() => { setMenuOpen(false); navigate('/settings'); }}
@@ -189,6 +203,8 @@ export function Topbar() {
           </div>
         )}
       </div>
+
+      <InstallGuide open={installGuideOpen} onClose={() => setInstallGuideOpen(false)} />
 
       <Modal
         open={passwordOpen}
