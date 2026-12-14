@@ -82,7 +82,7 @@ const ROUTES = [
   '/suppliers', '/warehouse', '/fleet', '/performance', '/crm', '/servicedesk', '/hse',
   '/projects', '/budget', '/risk', '/knowledge', '/licenses', '/visitors', '/bcm',
   '/feedback', '/esign', '/batch-trace', '/weighbridge', '/supplier-scorecard',
-  '/expiry', '/milk-intake', '/cold-chain', '/recall', '/insights', '/verify',
+  '/expiry', '/milk-intake', '/cold-chain', '/recall', '/insights', '/scan', '/verify',
 ];
 
 const SAMPLE_FORM = {

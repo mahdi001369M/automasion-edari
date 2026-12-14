@@ -9,7 +9,7 @@ import {
   Bell, Search, Brain, Shield, BarChart3, Settings, Workflow,
   Database, Server, ChevronLeft, ChevronRight, Building2,
   LogOut, ClipboardList, Activity, Plug, ShieldCheck, X, Palette,
-  Crown, Network, Map, LayoutGrid, GraduationCap, Sprout, PawPrint, FlaskConical, BellRing
+  Crown, Network, Map, LayoutGrid, GraduationCap, Sprout, PawPrint, FlaskConical, BellRing, ScanLine
 } from 'lucide-react';
 import { enterpriseModules } from '../../data/enterpriseModules';
 import { trainingFor } from '../../lib/training';
@@ -73,6 +73,7 @@ const menuGroups: { title: string; items: MenuItem[] }[] = [
       { path: '/training', label: 'مرکز آموزش', icon: GraduationCap },
       { path: '/analytics', label: 'تحلیل و شاخص‌ها', icon: Activity },
       { path: '/insights', label: 'هشدارهای هوشمند', icon: BellRing },
+      { path: '/scan', label: 'اسکن QR و بارکد', icon: ScanLine },
     ],
   },
   {
