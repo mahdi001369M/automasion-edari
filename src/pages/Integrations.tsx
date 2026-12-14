@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, EmptyState } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Drawer, Modal, Field, inputClass, textareaClass, primaryButtonClass, secondaryButtonClass } from '../components/ui/Modal';
-import { api, type OutboxRow, type TokenRow } from '../lib/api';
+import { api, type IntegrationStatusItem, type OutboxRow, type TokenRow } from '../lib/api';
 import { faNum } from '../lib/ui';
 import { KeyRound, Plus, Trash2, Copy, Send, Plug, Mail, MessageSquare, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 
@@ -16,7 +16,13 @@ export function Integrations() {
   const [messageOpen, setMessageOpen] = useState(false);
   const [message, setMessage] = useState({ channel: 'email' as 'email' | 'sms', recipient: '', subject: '', body: '' });
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
-  const [config, setConfig] = useState({ smtp_host: '', smtp_from: '', sms_gateway: '' });
+  const [config, setConfig] = useState({
+    smtp_host: '', smtp_from: '', sms_gateway: '', sms_sender: '',
+    telegram_chat_id: '', whatsapp_phone_id: '',
+    moadian_taxpayer_id: '', moadian_memory_id: '', moadian_environment: 'sandbox',
+    accounting_system: '', accounting_endpoint: '', weighbridge_site: '',
+  });
+  const [status, setStatus] = useState<IntegrationStatusItem[]>([]);
   const [query, setQuery] = useState('');
   const [channelFilter, setChannelFilter] = useState<'all' | 'email' | 'sms'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'queued' | 'failed' | 'sent'>('all');
@@ -29,13 +35,23 @@ export function Integrations() {
 
   const load = useCallback(async () => {
     try {
-      const [tokenRes, outboxRes, settingsRes] = await Promise.all([api.tokens(), api.outbox(), api.settings()]);
+      const [tokenRes, outboxRes, settingsRes, statusRes] = await Promise.all([api.tokens(), api.outbox(), api.settings(), api.integrationStatus()]);
       setTokens(tokenRes.items);
       setOutbox(outboxRes.items);
+      setStatus(statusRes.items);
       setConfig({
         smtp_host: settingsRes.settings.smtp_host ?? '',
         smtp_from: settingsRes.settings.smtp_from ?? '',
         sms_gateway: settingsRes.settings.sms_gateway ?? '',
+        sms_sender: settingsRes.settings.sms_sender ?? '',
+        telegram_chat_id: settingsRes.settings.telegram_chat_id ?? '',
+        whatsapp_phone_id: settingsRes.settings.whatsapp_phone_id ?? '',
+        moadian_taxpayer_id: settingsRes.settings.moadian_taxpayer_id ?? '',
+        moadian_memory_id: settingsRes.settings.moadian_memory_id ?? '',
+        moadian_environment: settingsRes.settings.moadian_environment ?? 'sandbox',
+        accounting_system: settingsRes.settings.accounting_system ?? '',
+        accounting_endpoint: settingsRes.settings.accounting_endpoint ?? '',
+        weighbridge_site: settingsRes.settings.weighbridge_site ?? '',
       });
       setError('');
     } catch (err) {
@@ -193,6 +209,36 @@ export function Integrations() {
             <Field label="درگاه پیامک">
               <input dir="ltr" value={config.sms_gateway} onChange={(e) => setConfig({ ...config, sms_gateway: e.target.value })} className={inputClass} placeholder="https://sms.provider.ir/api" />
             </Field>
+            <Field label="شمارهٔ فرستندهٔ پیامک">
+              <input dir="ltr" value={config.sms_sender} onChange={(e) => setConfig({ ...config, sms_sender: e.target.value })} className={inputClass} placeholder="1000xxxx" />
+            </Field>
+            <Field label="شناسهٔ گفت‌وگوی تلگرام">
+              <input dir="ltr" value={config.telegram_chat_id} onChange={(e) => setConfig({ ...config, telegram_chat_id: e.target.value })} className={inputClass} placeholder="-100123456789" />
+            </Field>
+            <Field label="شناسهٔ شمارهٔ واتساپ کسب‌وکار">
+              <input dir="ltr" value={config.whatsapp_phone_id} onChange={(e) => setConfig({ ...config, whatsapp_phone_id: e.target.value })} className={inputClass} placeholder="1234567890" />
+            </Field>
+            <Field label="شناسهٔ یکتای مؤدی (سامانهٔ مؤدیان)">
+              <input dir="ltr" value={config.moadian_taxpayer_id} onChange={(e) => setConfig({ ...config, moadian_taxpayer_id: e.target.value })} className={inputClass} placeholder="شناسهٔ ۶ رقمی" />
+            </Field>
+            <Field label="شناسهٔ حافظهٔ مالی">
+              <input dir="ltr" value={config.moadian_memory_id} onChange={(e) => setConfig({ ...config, moadian_memory_id: e.target.value })} className={inputClass} placeholder="شمارهٔ سریال حافظه" />
+            </Field>
+            <Field label="محیط سامانهٔ مؤدیان">
+              <select value={config.moadian_environment} onChange={(e) => setConfig({ ...config, moadian_environment: e.target.value })} className={inputClass}>
+                <option value="sandbox">آزمایشی</option>
+                <option value="production">عملیاتی</option>
+              </select>
+            </Field>
+            <Field label="نرم‌افزار حسابداری">
+              <input value={config.accounting_system} onChange={(e) => setConfig({ ...config, accounting_system: e.target.value })} className={inputClass} placeholder="هلو، سپیدار، محک" />
+            </Field>
+            <Field label="نشانی سرویس حسابداری">
+              <input dir="ltr" value={config.accounting_endpoint} onChange={(e) => setConfig({ ...config, accounting_endpoint: e.target.value })} className={inputClass} placeholder="https://accounting.example.ir/api" />
+            </Field>
+            <Field label="نام سایت باسکول">
+              <input value={config.weighbridge_site} onChange={(e) => setConfig({ ...config, weighbridge_site: e.target.value })} className={inputClass} placeholder="باسکول کارخانهٔ طلایی" />
+            </Field>
             <p className="text-[11px] leading-6 text-brand-900/55 dark:text-brand-300">
               پیام‌ها در صف سرور ثبت می‌شوند. ارسال واقعی نیازمند کلید دسترسی درگاه است که باید در متغیرهای محیطی امن سرور قرار گیرد.
             </p>
@@ -200,6 +246,33 @@ export function Integrations() {
           </form>
         </Card>
       </div>
+
+      <Card title="آمادگی اتصال سامانه‌های مرتبط" subtitle="مؤدیان، حسابداری، پیامک، ربات‌ها و اعلان">
+        <div className="grid gap-2 md:grid-cols-2">
+          {status.map((item) => (
+            <div key={item.id} className="rounded-xl border border-brand-900/8 px-3 py-2.5 dark:border-brand-300/10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-brand-900 dark:text-cream-50">{item.title}</span>
+                <Badge variant={item.status === 'ready' ? 'emerald' : item.status === 'partial' ? 'orange' : 'slate'} dot>
+                  {item.status === 'ready' ? 'آماده' : item.status === 'partial' ? 'نیمه‌آماده' : 'تنظیم نشده'}
+                </Badge>
+              </div>
+              <p className="mt-1 text-[11px] leading-5 text-brand-900/55 dark:text-brand-300">{item.note}</p>
+              {item.missing.length > 0 && (
+                <p className="mt-1 text-[10px] leading-5 text-orange-700 dark:text-orange-300">باقی‌مانده: {item.missing.join('، ')}</p>
+              )}
+              {item.docs?.length ? (
+                <div className="mt-1.5 space-y-1">
+                  {item.docs.map((doc) => (
+                    <code key={doc} dir="ltr" className="block break-all rounded bg-brand-900/5 px-1.5 py-1 text-[10px] dark:bg-brand-300/10">{doc}</code>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ))}
+          {status.length === 0 && <p className="text-xs text-brand-900/50 dark:text-brand-300">در حال بررسی...</p>}
+        </div>
+      </Card>
 
       <Card
         title="صف اطلاع‌رسانی"

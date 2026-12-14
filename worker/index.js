@@ -19,6 +19,7 @@ import { startModuleApproval } from './approvals.js';
 import {
   allocateSampleCode, enforceUniqueSampleCodes, sampleCodeHolders,
 } from './lims-code.js';
+import { integrationReadiness, buildInsights } from './platform.js';
 
 const SESSION_COOKIE = 'gg_sid';
 const SESSION_HOURS = 12;
@@ -763,7 +764,7 @@ async function handleApi(request, env, url) {
   // API عمومی یکپارچگی برای سامانه‌های دیگر (با توکن) — پیش از الزام نشست،
   // چون مصرف‌کنندهٔ آن سامانهٔ بیرونی است و کوکی نشست ندارد.
   const v1Match = path.match(/^\/v1\/([\w-]+)$/);
-  if (v1Match && method === 'GET') {
+  if (v1Match && (method === 'GET' || method === 'POST')) {
     const auth = request.headers.get('authorization') || '';
     const token = auth.replace(/^Bearer\s+/i, '');
     if (!token) return fail('توکن دسترسی لازم است.', 401);
@@ -771,16 +772,52 @@ async function handleApi(request, env, url) {
       .bind(await sha256(token)).first();
     if (!tokenRow) return fail('توکن نامعتبر است.', 401);
     await env.DB.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').bind(nowIso(), tokenRow.id).run();
+    const collection = v1Match[1];
+    if (!/^[a-z0-9_]{2,60}$/i.test(collection)) return fail('نام مجموعه نامعتبر است.', 400);
+
+    // ثبت/به‌روزرسانی رکورد از سامانهٔ بیرونی (باسکول، حسابداری، مؤدیان و…)
+    if (method === 'POST') {
+      const body = await request.json().catch(() => null);
+      const rawItems = Array.isArray(body) ? body : (body && Array.isArray(body.items) ? body.items : (body && typeof body === 'object' ? [body] : null));
+      if (!rawItems) return fail('ساختار داده نامعتبر است.', 400);
+      const list = rawItems.slice(0, 500).map((raw) => sanitizeData(raw)).filter((clean) => clean && typeof clean === 'object');
+      if (!list.length) return fail('رکورد معتبری ارسال نشد.', 400);
+      const now = nowIso();
+      const statements = [];
+      let accepted = 0;
+      for (const clean of list) {
+        const id = String(clean.id || newId('r-'));
+        clean.id = id;
+        const company = companyOf(clean);
+        statements.push(env.DB.prepare(
+          `INSERT INTO records (org_id, collection, id, data, company, version, created_at, updated_at, created_by, updated_by, deleted_at)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, NULL)
+           ON CONFLICT(org_id, collection, id) DO UPDATE SET data = excluded.data, company = excluded.company,
+             version = records.version + 1, updated_at = excluded.updated_at, updated_by = excluded.updated_by, deleted_at = NULL`,
+        ).bind(tokenRow.org_id, collection, id, JSON.stringify(clean), company, now, now, tokenRow.id, tokenRow.id));
+        accepted += 1;
+      }
+      for (let i = 0; i < statements.length; i += 40) {
+        await env.DB.batch(statements.slice(i, i + 40));
+      }
+      await env.DB.prepare(
+        `INSERT INTO collection_meta (org_id, collection, initialized) VALUES (?, ?, 1)
+         ON CONFLICT(org_id, collection) DO UPDATE SET initialized = 1`,
+      ).bind(tokenRow.org_id, collection).run();
+      await audit(env, null, 'ایجاد', collection, null, `ثبت ${accepted} رکورد از سامانهٔ بیرونی (${tokenRow.name})`, null, { count: accepted }, clientIp(request));
+      return ok({ collection, accepted });
+    }
+
     const { results } = await env.DB.prepare(
       'SELECT id, data, updated_at FROM records WHERE org_id = ? AND collection = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 5000',
-    ).bind(tokenRow.org_id, v1Match[1]).all();
+    ).bind(tokenRow.org_id, collection).all();
     const items = (results || []).map((r) => ({ id: r.id, ...safeJson(r.data, {}), _updatedAt: r.updated_at }));
     if (url.searchParams.get('format') === 'csv') {
       const headers = [...new Set(items.flatMap((i) => Object.keys(i)))].slice(0, 20);
       const csv = toCsv(headers, items.map((i) => headers.map((h) => JSON.stringify(i[h] ?? ''))));
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store' } });
     }
-    return ok({ collection: v1Match[1], count: items.length, items });
+    return ok({ collection, count: items.length, items });
   }
 
   // ورود
@@ -1564,6 +1601,42 @@ async function handleApi(request, env, url) {
     return ok({ fields, model });
   }
 
+  // استخراج اطلاعات کلیدی نامه/قرارداد با هوش مصنوعی (مبلغ، مهلت، تعهدها و ریسک‌ها)
+  if (path === '/ai/extract' && method === 'POST' && account) {
+    const body = await request.json().catch(() => ({}));
+    const content = String(body.text ?? '').trim().slice(0, 12000);
+    if (content.length < 20) return fail('متن نامه یا قرارداد را کامل‌تر وارد کنید.', 400);
+    if (!aiConfigured(env)) {
+      return fail('کلید سرویس هوش مصنوعی برای سرور تنظیم نشده است (متغیر محیطی AI_API_KEY یا OPENAI_API_KEY).', 501, 'ai_not_configured');
+    }
+    const model = aiModel(env, body.model);
+    const key = env.AI_API_KEY || env.OPENAI_API_KEY;
+    const prompt = 'تو یک کارشناس دبیرخانه و حقوقی هستی. اطلاعات کلیدی متن نامه یا قرارداد فارسی را استخراج کن و فقط JSON خالص با این ساختار برگردان: {"summary":"خلاصه یک‌خطی","parties":["طرف‌ها"],"amount":"مبلغ یا خالی","deadline":"مهلت یا تاریخ یا خالی","obligations":["تعهدها"],"risks":["نکات حقوقی و ریسک‌ها"],"actionItems":["اقدام‌های پیشنهادی"]}. فقط چیزی را بنویس که در متن آمده؛ اگر نبود خالی بگذار.';
+    const response = await fetch(aiEndpoint(env), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        max_completion_tokens: 2400,
+        messages: [
+          { role: 'system', content: prompt },
+          { role: 'user', content },
+        ],
+        response_format: { type: 'json_object' },
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) return fail(data?.error?.message || 'خطای سرویس هوش مصنوعی', 502, 'ai_provider_error');
+    let extraction = {};
+    try {
+      const answer = data?.choices?.[0]?.message?.content;
+      const parsed = typeof answer === 'string' ? JSON.parse(answer) : answer;
+      extraction = parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { extraction = {}; }
+    await audit(env, account, 'هوش مصنوعی', 'ai', null, 'استخراج اطلاعات سند', null, { length: content.length }, clientIp(request));
+    return ok({ extraction, model });
+  }
+
   // OCR: استخراج متن از تصویر با هوش مصنوعی
   if (path === '/ocr' && method === 'POST' && account) {
     const body = await request.json().catch(() => ({}));
@@ -2253,7 +2326,8 @@ async function handleApi(request, env, url) {
 
   if (path === '/outbox' && method === 'POST' && account) {
     const body = await request.json().catch(() => ({}));
-    const channel = body.channel === 'sms' ? 'sms' : 'email';
+    const channels = ['sms', 'telegram', 'whatsapp', 'email'];
+    const channel = channels.includes(body.channel) ? body.channel : 'email';
     const recipient = String(body.recipient || '').trim();
     if (!recipient) return fail('گیرنده الزامی است.', 400);
     const id = newId('ob-');
@@ -2261,6 +2335,30 @@ async function handleApi(request, env, url) {
       `INSERT INTO outbox (id, org_id, channel, recipient, subject, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)`,
     ).bind(id, ORG_ID, channel, recipient, String(body.subject || ''), String(body.body || ''), nowIso()).run();
     return ok({ id, status: 'queued' });
+  }
+
+  // آمادگی اتصال به سامانه‌های مرتبط (مؤدیان، حسابداری، پیامک، ربات‌ها و…)
+  if (path === '/integrations/status' && method === 'GET' && account) {
+    const { results } = await env.DB.prepare('SELECT key, value FROM settings WHERE org_id = ?').bind(ORG_ID).all();
+    const settingsMap = {};
+    for (const row of results || []) settingsMap[row.key] = row.value;
+    const tokenRow = await env.DB.prepare('SELECT COUNT(*) AS c FROM api_tokens WHERE org_id = ? AND active = 1').bind(ORG_ID).first();
+    return ok({ items: integrationReadiness(env, settingsMap, { activeTokens: tokenRow?.c ?? 0 }) });
+  }
+
+  // هشدارهای هوشمند و تشخیص ناهنجاری از رکوردهای واقعی
+  if (path === '/insights/alerts' && method === 'GET' && account) {
+    const names = [
+      'gg_warehouse_v1', 'gg_licenses_v1', 'gg_cmms_v1', 'gg_expiry_v1', 'gg_trace_v1',
+      'gg_cold_chain_v1', 'gg_milk_intake_v1', 'gg_supplier_score_v1',
+      'gg_letters_v1', 'gg_contracts_v1', 'gg_budget_v1',
+    ];
+    const data = {};
+    for (const name of names) data[name] = await loadRecords(env, name, account);
+    const items = buildInsights(data);
+    const counts = { high: 0, medium: 0, low: 0 };
+    for (const item of items) counts[item.severity] = (counts[item.severity] || 0) + 1;
+    return ok({ items, counts });
   }
 
   return fail('مسیر موردنظر یافت نشد.', 404);

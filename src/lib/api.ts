@@ -177,7 +177,12 @@ export const api = {
     request<{ fields: Record<string, unknown>[]; model: string }>('/ai/form', { method: 'POST', body: { description, model } }),
   ocr: (image: string, mime?: string) =>
     request<{ text: string; model: string }>('/ocr', { method: 'POST', body: { image, mime } }),
+  aiExtract: (text: string, model?: string) =>
+    request<{ extraction: AiExtraction; model: string }>('/ai/extract', { method: 'POST', body: { text, model } }),
   aiStatus: () => request<AiStatus>('/ai/status'),
+  integrationStatus: () => request<{ items: IntegrationStatusItem[] }>('/integrations/status'),
+  insightsAlerts: () =>
+    request<{ items: InsightAlert[]; counts: { high: number; medium: number; low: number } }>('/insights/alerts'),
 
   nextSerial: (name = 'letters', options?: { year?: string; width?: number; calendar?: 'persian' | 'gregorian'; company?: string; secretariat?: string }) =>
     request<{ number: string; value: number; year: string }>('/serials/next', { method: 'POST', body: { name, ...options } }),
@@ -226,7 +231,7 @@ export const api = {
   removeToken: (id: string) => request<{ ok: true }>(`/integrations/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   outbox: () => request<{ items: OutboxRow[] }>('/outbox'),
-  queueMessage: (payload: { channel: 'email' | 'sms'; recipient: string; subject: string; body: string }) =>
+  queueMessage: (payload: { channel: 'email' | 'sms' | 'telegram' | 'whatsapp'; recipient: string; subject: string; body: string }) =>
     request<{ id: string; status: string }>('/outbox', { method: 'POST', body: payload }),
 
   preferences: () => request<{ state: ThemeState | null; policy: OrgPolicy }>('/preferences'),
@@ -370,6 +375,38 @@ export interface AiStatus {
   model: string;
   models: AiModelOption[];
   provider: string;
+}
+
+export interface AiExtraction {
+  summary?: string;
+  parties?: string[];
+  amount?: string;
+  deadline?: string;
+  obligations?: string[];
+  risks?: string[];
+  actionItems?: string[];
+}
+
+export interface IntegrationStatusItem {
+  id: string;
+  title: string;
+  category: string;
+  status: 'ready' | 'partial' | 'missing';
+  ready: boolean;
+  missing: string[];
+  note: string;
+  docs?: string[];
+}
+
+export interface InsightAlert {
+  id: string;
+  severity: 'high' | 'medium' | 'low';
+  category: string;
+  title: string;
+  detail: string;
+  link: string;
+  collection: string;
+  recordId: string;
 }
 
 export interface SignatureRow {
