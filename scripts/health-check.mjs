@@ -81,7 +81,8 @@ const ROUTES = [
   '/integrations', '/training', '/roadmap', '/org', '/quality', '/maintenance',
   '/suppliers', '/warehouse', '/fleet', '/performance', '/crm', '/servicedesk', '/hse',
   '/projects', '/budget', '/risk', '/knowledge', '/licenses', '/visitors', '/bcm',
-  '/feedback', '/esign', '/verify',
+  '/feedback', '/esign', '/batch-trace', '/weighbridge', '/supplier-scorecard',
+  '/expiry', '/milk-intake', '/cold-chain', '/recall', '/insights', '/scan', '/verify',
 ];
 
 const SAMPLE_FORM = {
@@ -333,6 +334,14 @@ async function main() {
     check('PUT /api/settings', response.status === 200, `status=${response.status}`);
   }
   {
+    const { response, data } = await call('/api/integrations/status');
+    check('GET /api/integrations/status', response.status === 200 && Array.isArray(data?.items), `status=${response.status}`);
+  }
+  {
+    const { response, data } = await call('/api/insights/alerts');
+    check('GET /api/insights/alerts', response.status === 200 && Array.isArray(data?.items), `status=${response.status}`);
+  }
+  {
     const { response, data } = await call('/api/preferences');
     check('GET /api/preferences', response.status === 200 && 'state' in (data || {}), `status=${response.status}`);
   }
@@ -447,6 +456,13 @@ async function main() {
       cookie: '', csrf: false, headers: { authorization: `Bearer ${apiToken}` },
     });
     check('API یکپارچه با توکن', response.status === 200 && Array.isArray(data?.items), `status=${response.status}`);
+  }
+  if (apiToken) {
+    const { response, data } = await call('/api/v1/gg_health_smoke_v1', {
+      method: 'POST', cookie: '', csrf: false, headers: { authorization: `Bearer ${apiToken}` },
+      body: { items: [{ id: 'ext-1', title: 'رکورد سامانهٔ بیرونی', factoryId: 'golden' }] },
+    });
+    check('ثبت رکورد از سامانهٔ بیرونی با توکن', response.status === 200 && data?.accepted >= 1, `status=${response.status}`);
   }
   if (tokenId) {
     const { response } = await call(`/api/integrations/tokens/${tokenId}`, { method: 'DELETE' });

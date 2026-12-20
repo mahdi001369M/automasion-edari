@@ -31,6 +31,8 @@ import { Login } from './pages/Login';
 import { Cartable } from './pages/Cartable';
 import { AuditLog } from './pages/AuditLog';
 import { Analytics } from './pages/Analytics';
+import { Insights } from './pages/Insights';
+import { Scan } from './pages/Scan';
 import { Integrations } from './pages/Integrations';
 import { Verify } from './pages/Verify';
 import { Appearance } from './pages/Appearance';
@@ -91,6 +93,8 @@ export default function App() {
                 <Route path="/cartable" element={<Cartable />} />
                 <Route path="/audit" element={<AuditLog />} />
                 <Route path="/analytics" element={<Analytics />} />
+                <Route path="/insights" element={<Insights />} />
+                <Route path="/scan" element={<Scan />} />
                 <Route path="/integrations" element={<Integrations />} />
               </Route>
             </Route>

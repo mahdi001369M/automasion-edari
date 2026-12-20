@@ -4,7 +4,7 @@ import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { secondaryButtonClass } from '../components/ui/Modal';
-import { api, type AiModelOption, type AiStatus } from '../lib/api';
+import { api, type AiExtraction, type AiModelOption, type AiStatus } from '../lib/api';
 import { AI_DEFAULT_MODEL, AI_MODELS } from '../lib/ai-models';
 import {
   Brain, Send, Sparkles, FileText, Mail, Calendar, ShieldCheck, AlertTriangle, Loader2, Cpu, Trash2, Check,
@@ -32,6 +32,9 @@ export function AIAssistant() {
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [models, setModels] = useState<AiModelOption[]>(AI_MODELS);
   const [model, setModel] = useState(AI_DEFAULT_MODEL);
+  const [extractText, setExtractText] = useState('');
+  const [extractResult, setExtractResult] = useState<AiExtraction | null>(null);
+  const [extracting, setExtracting] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
@@ -90,6 +93,22 @@ export function AIAssistant() {
     } finally {
       setBusy(false);
       scrollToEnd();
+    }
+  };
+
+  const extract = async () => {
+    const text = extractText.trim();
+    if (!text || extracting) return;
+    setExtracting(true);
+    try {
+      const res = await api.aiExtract(text, model);
+      setExtractResult(res.extraction);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'استخراج اطلاعات ناموفق بود';
+      if (/تنظیم نشده|AI_API_KEY|OPENAI_API_KEY|501/.test(message)) setNotConfigured(true);
+      setMessages((prev) => [...prev, { role: 'assistant', text: message, error: true }]);
+    } finally {
+      setExtracting(false);
     }
   };
 
@@ -258,6 +277,41 @@ export function AIAssistant() {
           </Card>
         </div>
       </div>
+
+      <Card title="استخراج اطلاعات از نامه یا قرارداد" subtitle="مبلغ، مهلت، طرف‌ها، تعهدها و ریسک‌ها را از متن بیرون می‌کشد">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-3">
+            <textarea
+              value={extractText}
+              onChange={(event) => setExtractText(event.target.value)}
+              placeholder="متن نامه یا قرارداد را اینجا بچسبانید..."
+              aria-label="متن نامه یا قرارداد برای استخراج"
+              className="h-40 w-full resize-none rounded-xl border border-brand-900/12 bg-[color:var(--gg-card)] px-3 py-2.5 text-sm text-brand-900 placeholder-brand-900/35 focus:border-gold-500/60 focus:outline-none focus:ring-2 focus:ring-gold-500/20 dark:border-brand-300/15 dark:bg-brand-950/40 dark:text-cream-50"
+            />
+            <Button onClick={() => void extract()} loading={extracting} icon={<Sparkles size={16} />} disabled={!extractText.trim() || offline}>
+              استخراج اطلاعات
+            </Button>
+            {offline && <p className="text-[11px] leading-5 text-orange-700 dark:text-orange-300">برای این قابلیت، کلید سرویس هوش مصنوعی باید در سرور تنظیم شود.</p>}
+          </div>
+          <div className="rounded-xl border border-brand-900/8 p-3 dark:border-brand-300/10">
+            {extractResult ? (
+              <div className="space-y-2 text-xs text-brand-900/75 dark:text-brand-300">
+                {extractResult.summary && <p><span className="font-bold text-brand-900 dark:text-cream-50">خلاصه: </span>{extractResult.summary}</p>}
+                {extractResult.amount && <p><span className="font-bold text-brand-900 dark:text-cream-50">مبلغ: </span>{extractResult.amount}</p>}
+                {extractResult.deadline && <p><span className="font-bold text-brand-900 dark:text-cream-50">مهلت: </span>{extractResult.deadline}</p>}
+                {extractResult.parties?.length ? <p><span className="font-bold text-brand-900 dark:text-cream-50">طرف‌ها: </span>{extractResult.parties.join('، ')}</p> : null}
+                {extractResult.obligations?.length ? <p><span className="font-bold text-brand-900 dark:text-cream-50">تعهدها: </span>{extractResult.obligations.join('، ')}</p> : null}
+                {extractResult.risks?.length ? <p><span className="font-bold text-brand-900 dark:text-cream-50">ریسک‌ها: </span>{extractResult.risks.join('، ')}</p> : null}
+                {extractResult.actionItems?.length ? <p><span className="font-bold text-brand-900 dark:text-cream-50">اقدام‌ها: </span>{extractResult.actionItems.join('، ')}</p> : null}
+              </div>
+            ) : (
+              <p className="text-xs leading-6 text-brand-900/50 dark:text-brand-300">
+                نتیجهٔ استخراج اینجا نمایش داده می‌شود. فقط اطلاعاتی که در متن آمده باشد برگردانده می‌شود و چیزی ساخته نمی‌شود.
+              </p>
+            )}
+          </div>
+        </div>
+      </Card>
     </div>
   );
 }
